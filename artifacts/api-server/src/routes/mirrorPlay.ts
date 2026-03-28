@@ -1,0 +1,468 @@
+import { Router, type IRouter, type Request, type Response } from "express";
+import OpenAI from "openai";
+import {
+  prepareChatTurn,
+  finishChatTurn,
+  generateFeedback,
+  getScenariosWithUnlock,
+  getNextChallenge,
+  completeSession as agentCompleteSession,
+  buildChatMeta,
+  getOpenAIClient,
+} from "../agent/mirrorAgent";
+import { getSession, getScenarioBySlug, listSessions, buildLastMessagePreview, createSession, getScenarios } from "../agent/repo";
+import { requireSupabaseUser } from "../middlewares/requireSupabaseUser";
+import { type JsonArray, type JsonObject } from "@workspace/db";
+import {
+  getOrCreateProfile,
+  checkDailyLimit,
+  rewardSessionComplete,
+  ACHIEVEMENTS,
+  levelFromXp,
+  type AchievementDef,
+} from "../lib/gamification";
+
+const router: IRouter = Router();
+
+type ChatSsePayload = {
+  sessionId: string;
+  response?: string;
+  updatedState?: JsonObject;
+  updatedTopics?: JsonArray;
+  meta?: JsonObject;
+};
+
+const writeSse = (res: Response, payload: ChatSsePayload): void => {
+  res.write(`data: ${JSON.stringify(payload)}\n\n`);
+};
+
+router.get("/mirror-play/scenarios", requireSupabaseUser, async (req: Request, res: Response) => {
+  const userId = (req as Request & { userId?: string }).userId!;
+  const result = await getScenariosWithUnlock(userId);
+  res.json(result);
+});
+
+router.get("/mirror-play/next-challenge", requireSupabaseUser, async (req: Request, res: Response) => {
+  const userId = (req as Request & { userId?: string }).userId!;
+  const rawCompleted = req.query.completedScenarioId;
+  const completedScenarioId =
+    typeof rawCompleted === "string"
+      ? rawCompleted
+      : Array.isArray(rawCompleted)
+        ? (typeof rawCompleted[0] === "string" ? rawCompleted[0] : undefined)
+        : undefined;
+  const suggestion = await getNextChallenge(userId, completedScenarioId);
+  res.json(suggestion);
+});
+
+router.post("/mirror-play/chat", requireSupabaseUser, async (req: Request, res: Response) => {
+  const userId = (req as Request & { userId?: string }).userId!;
+  const { scenarioId, messages, sessionId, idempotencyKey } = req.body as {
+    scenarioId: string;
+    messages: Array<{ role: "user" | "assistant"; content: string }>;
+    sessionId?: string;
+    idempotencyKey?: string;
+  };
+
+  if (!scenarioId || !Array.isArray(messages)) {
+    res.status(400).json({ error: "invalid_request" });
+    return;
+  }
+
+  try {
+    const prep = await prepareChatTurn({
+      userId,
+      scenarioId,
+      messages,
+      sessionId,
+      idempotencyKey,
+    });
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders();
+
+    writeSse(res, { sessionId: prep.session.id });
+
+    await new Promise((resolve) => setTimeout(resolve, prep.responseDelayMs));
+
+    const openai = getOpenAIClient();
+    if (!openai) {
+      const fallbackResponse =
+        "AI is not configured right now. Please add an OpenAI API key.";
+      const meta = buildChatMeta(scenarioId, prep.turnNumber, prep.state, prep.topicStore, {
+        responseType: "error",
+      });
+      writeSse(res, {
+        sessionId: prep.session.id,
+        response: fallbackResponse,
+        updatedState: prep.state,
+        updatedTopics: prep.topics,
+        meta,
+      });
+      res.write("data: [DONE]\n\n");
+      res.end();
+      return;
+    }
+
+    const chatMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+      { role: "system", content: prep.systemPrompt },
+      ...prep.historyForLLM.map((m) => ({ role: m.role, content: m.content })),
+    ];
+
+    const stream = await openai.chat.completions.create({
+      model: "gpt-5.2",
+      max_completion_tokens: 8192,
+      messages: chatMessages,
+      stream: true,
+    });
+
+    let assistantResponse = "";
+    const start = Date.now();
+
+    for await (const chunk of stream) {
+      const content = chunk.choices[0]?.delta?.content || "";
+      if (content) {
+        assistantResponse += content;
+        const meta = buildChatMeta(
+          scenarioId,
+          prep.turnNumber,
+          prep.state,
+          prep.topicStore,
+          { responseType: "chunk" },
+        );
+        writeSse(res, {
+          sessionId: prep.session.id,
+          response: content,
+          updatedState: prep.state,
+          updatedTopics: prep.topics,
+          meta,
+        });
+      }
+    }
+
+    const latencyMs = Date.now() - start;
+    const finalMeta = buildChatMeta(
+      scenarioId,
+      prep.turnNumber,
+      prep.state,
+      prep.topicStore,
+      { responseType: "turn-complete", latencyMs },
+    );
+    const finalMetaWithSnapshot = {
+      ...(prep.session.lastMeta as JsonObject),
+      ...finalMeta,
+    } as JsonObject;
+
+    const updatedHistory: JsonArray = [
+      ...(prep.session.history as JsonArray),
+      { role: "user", content: messages[messages.length - 1]?.content ?? "" },
+      { role: "assistant", content: assistantResponse },
+    ] as JsonArray;
+
+    await finishChatTurn({
+      sessionId: prep.session.id,
+      turnNumber: prep.turnNumber,
+      assistantResponse,
+      updatedState: prep.state,
+      updatedTopics: prep.topics,
+      meta: finalMetaWithSnapshot,
+      history: updatedHistory,
+      idempotencyKey,
+    });
+
+    writeSse(res, {
+      sessionId: prep.session.id,
+      response: "",
+      updatedState: prep.state,
+      updatedTopics: prep.topics,
+      meta: finalMetaWithSnapshot,
+    });
+    res.write("data: [DONE]\n\n");
+    res.end();
+  } catch (error) {
+    console.error("Chat error:", error);
+    res.write(
+      `data: ${JSON.stringify({
+        sessionId: sessionId ?? "",
+        response: "...",
+        updatedState: {},
+        updatedTopics: [],
+        meta: { responseType: "error", error: error instanceof Error ? error.message : "unknown" },
+      })}\n\n`,
+    );
+    res.write("data: [DONE]\n\n");
+    res.end();
+  }
+});
+
+router.post("/mirror-play/feedback", requireSupabaseUser, async (req: Request, res: Response) => {
+  const userId = (req as Request & { userId?: string }).userId!;
+  const { scenarioId, messages } = req.body as {
+    scenarioId: string;
+    messages: Array<{ role: "user" | "assistant"; content: string }>;
+  };
+
+  if (!scenarioId || !Array.isArray(messages)) {
+    res.status(400).json({ error: "invalid_request" });
+    return;
+  }
+
+  const sessionScenario = await getScenariosWithUnlock(userId).then((r) =>
+    r.scenarios.find((s) => s.slug === scenarioId),
+  );
+  if (!sessionScenario) {
+    res.status(404).json({ error: "not_found", code: "SCENARIO_404" });
+    return;
+  }
+
+  const result = await generateFeedback({ scenario: sessionScenario, messages });
+  res.json(result.feedback);
+});
+
+router.post("/mirror-play/sessions", requireSupabaseUser, async (req: Request, res: Response) => {
+  const userId = (req as Request & { userId?: string }).userId!;
+  const { scenarioId, messages, feedback, sessionId } = req.body as {
+    scenarioId: string;
+    messages: Array<{ role: "user" | "assistant"; content: string }>;
+    feedback: JsonObject;
+    sessionId?: string;
+  };
+
+  if (!scenarioId) {
+    res.status(400).json({ error: "invalid_request" });
+    return;
+  }
+
+  const session = sessionId ? await getSession(sessionId, userId) : null;
+  if (sessionId && !session) {
+    res.status(404).json({ error: "Session not found" });
+    return;
+  }
+
+  const emotionalState = session?.emotionalState ?? {};
+  const topics = session?.topics ?? [];
+  const history = session?.history ?? (messages as unknown as JsonArray) ?? [];
+  const lastMeta = session?.lastMeta ?? {};
+
+  let effectiveSessionId = session?.id;
+
+  if (!effectiveSessionId) {
+    const scenario = await getScenarioBySlug(scenarioId);
+    if (!scenario) {
+      res.status(404).json({ error: "Scenario not found" });
+      return;
+    }
+    const newSession = await createSession({
+      userId,
+      scenario,
+      initialState: emotionalState as JsonObject,
+      initialTopics: topics as JsonArray,
+    });
+    effectiveSessionId = newSession.id;
+  }
+
+  await agentCompleteSession({
+    sessionId: effectiveSessionId,
+    userId,
+    emotionalState,
+    topics,
+    history,
+    lastMeta,
+    feedback,
+  });
+
+  // ── Gamification rewards ────────────────────────────────────
+  const overallScore = typeof (feedback as any)?.overall === "number" ? (feedback as any).overall : 50;
+  const previousScore = typeof (feedback as any)?.previousOverall === "number" ? (feedback as any).previousOverall : null;
+
+  // Build scenario difficulty map for achievement checking
+  const allScenarios = await getScenarios();
+  const completedSessions = await listSessions(userId);
+  const completedScenarioIds = [...new Set(completedSessions.filter((s) => s.status === "completed").map((s) => s.scenarioId))];
+  if (!completedScenarioIds.includes(scenarioId)) completedScenarioIds.push(scenarioId);
+
+  const allScenariosByDifficulty = {
+    easy: allScenarios.filter((s) => s.difficulty === "easy").map((s) => s.slug),
+    medium: allScenarios.filter((s) => s.difficulty === "medium").map((s) => s.slug),
+    hard: allScenarios.filter((s) => s.difficulty === "hard").map((s) => s.slug),
+  };
+
+  let rewards = null;
+  try {
+    rewards = await rewardSessionComplete({
+      userId,
+      overallScore,
+      previousScore,
+      completedScenarioIds,
+      allScenariosByDifficulty,
+    });
+  } catch (err) {
+    console.error("Gamification reward failed (non-blocking):", err);
+  }
+
+  res.status(201).json({
+    id: effectiveSessionId,
+    scenarioId,
+    history,
+    feedback,
+    rewards,
+    createdAt: session?.createdAt ?? new Date().toISOString(),
+    completedAt: new Date().toISOString(),
+  });
+});
+
+router.get("/mirror-play/sessions", requireSupabaseUser, async (req: Request, res: Response) => {
+  const userId = (req as Request & { userId?: string }).userId!;
+  const sessions = await listSessions(userId);
+  const result = sessions.map((s) => ({
+    id: s.id,
+    scenarioId: s.scenarioId,
+    scenario_name:
+      (s.lastMeta as any)?.scenarioSnapshot?.title ??
+      (s.lastMeta as any)?.scenarioSnapshot?.name ??
+      (s as any).scenarioSnapshot?.title,
+    status: s.status,
+    last_meta: s.lastMeta,
+    created_at: s.createdAt,
+    completed_at: s.completedAt,
+    last_message_preview: buildLastMessagePreview(s.history as JsonArray),
+  }));
+  res.json(result);
+});
+
+router.get("/mirror-play/sessions/:id", requireSupabaseUser, async (req: Request, res: Response) => {
+  const userId = (req as Request & { userId?: string }).userId!;
+  const sessionIdParam = Array.isArray((req as any).params?.id)
+    ? (req as any).params.id[0]
+    : (req as any).params.id;
+  const session = await getSession(sessionIdParam as string, userId);
+  if (!session) {
+    res.status(404).json({ error: "Session not found" });
+    return;
+  }
+  res.json(session);
+});
+
+router.get("/mirror-play/stats", requireSupabaseUser, async (req: Request, res: Response) => {
+  const userId = (req as Request & { userId?: string }).userId!;
+  const sessions = await listSessions(userId);
+
+  const completed = sessions.filter((s) => s.status === "completed");
+  if (completed.length === 0) {
+    res.json(null);
+    return;
+  }
+
+  const categories = ["clarity", "emotionalControl", "assertiveness", "empathy", "effectiveness"] as const;
+  const sums = { clarity: 0, emotionalControl: 0, assertiveness: 0, empathy: 0, effectiveness: 0 };
+  let counted = 0;
+  let lastBreakdown: Record<string, number> | null = null;
+  let previousBreakdown: Record<string, number> | null = null;
+
+  for (const s of completed) {
+    const fb = (s.lastMeta as any)?.feedback;
+    if (!fb?.breakdown) continue;
+    const bd = fb.breakdown;
+    for (const c of categories) {
+      sums[c] += typeof bd[c] === "number" ? bd[c] : 0;
+    }
+    counted++;
+    if (!lastBreakdown) {
+      lastBreakdown = bd;
+    } else if (!previousBreakdown) {
+      previousBreakdown = bd;
+    }
+  }
+
+  if (counted === 0) {
+    res.json(null);
+    return;
+  }
+
+  res.json({
+    sessionsCompleted: completed.length,
+    averageClarity: Math.round(sums.clarity / counted),
+    averageEmotionalControl: Math.round(sums.emotionalControl / counted),
+    averageAssertiveness: Math.round(sums.assertiveness / counted),
+    averageEmpathy: Math.round(sums.empathy / counted),
+    averageEffectiveness: Math.round(sums.effectiveness / counted),
+    lastBreakdown,
+    previousBreakdown,
+  });
+});
+
+// ── Gamification Endpoints ────────────────────────────────────
+
+router.get("/mirror-play/profile", requireSupabaseUser, async (req: Request, res: Response) => {
+  const userId = (req as Request & { userId?: string }).userId!;
+  const profile = await getOrCreateProfile(userId);
+  const lvl = levelFromXp(profile.xp);
+  const dailyLimit = checkDailyLimit(profile);
+  const earnedIds = new Set(profile.achievements as string[]);
+
+  res.json({
+    xp: profile.xp,
+    level: lvl.level,
+    currentLevelXp: lvl.currentLevelXp,
+    nextLevelXp: lvl.nextLevelXp,
+    currentStreak: profile.currentStreak,
+    longestStreak: profile.longestStreak,
+    totalSessions: profile.totalSessions,
+    subscriptionTier: profile.subscriptionTier,
+    dailySessionsUsed: dailyLimit.sessionsUsed,
+    dailySessionsLimit: dailyLimit.sessionsLimit,
+    isPremium: dailyLimit.isPremium,
+    achievements: ACHIEVEMENTS.map((a) => ({
+      ...a,
+      earned: earnedIds.has(a.id),
+    })),
+  });
+});
+
+router.get("/mirror-play/daily-limit", requireSupabaseUser, async (req: Request, res: Response) => {
+  const userId = (req as Request & { userId?: string }).userId!;
+  const profile = await getOrCreateProfile(userId);
+  const limit = checkDailyLimit(profile);
+  res.json(limit);
+});
+
+// ── Subscription Upgrade ──────────────────────────────────────
+
+router.post("/mirror-play/upgrade", requireSupabaseUser, async (req: Request, res: Response) => {
+  const userId = (req as Request & { userId?: string }).userId!;
+  const { tier, receiptToken } = req.body ?? {};
+
+  // Validate tier
+  const validTiers = ["pro_monthly", "pro_yearly"];
+  if (!tier || !validTiers.includes(tier)) {
+    res.status(400).json({ error: "Invalid subscription tier" });
+    return;
+  }
+
+  // TODO: Validate receiptToken with RevenueCat/Apple/Google
+  // For now, trust the client (will be replaced with server-side receipt validation)
+  if (!receiptToken) {
+    res.status(400).json({ error: "Missing receipt token" });
+    return;
+  }
+
+  try {
+    const { db } = await import("@workspace/db");
+    const { mirrorPlayProfiles } = await import("@workspace/db/schema");
+    const { eq } = await import("drizzle-orm");
+
+    await db
+      .update(mirrorPlayProfiles)
+      .set({ subscriptionTier: tier, updatedAt: new Date() })
+      .where(eq(mirrorPlayProfiles.userId, userId));
+
+    res.json({ success: true, tier });
+  } catch (err) {
+    console.error("Upgrade failed:", err);
+    res.status(500).json({ error: "Upgrade failed" });
+  }
+});
+
+export default router;

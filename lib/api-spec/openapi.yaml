@@ -1,0 +1,283 @@
+openapi: 3.1.0
+info:
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: mirror-play
+    description: Mirror Play conversation simulator
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /mirror-play/scenarios:
+    get:
+      operationId: listScenarios
+      tags: [mirror-play]
+      summary: List all available scenarios
+      responses:
+        "200":
+          description: List of scenarios
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Scenario"
+  /mirror-play/sessions:
+    get:
+      operationId: listSessions
+      tags: [mirror-play]
+      summary: List saved sessions
+      responses:
+        "200":
+          description: List of saved sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Session"
+    post:
+      operationId: saveSession
+      tags: [mirror-play]
+      summary: Save a completed session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveSessionBody"
+      responses:
+        "201":
+          description: Saved session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+  /mirror-play/sessions/{id}:
+    get:
+      operationId: getSession
+      tags: [mirror-play]
+      summary: Get a saved session
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Session details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "404":
+          description: Not found
+  /mirror-play/chat:
+    post:
+      operationId: chatWithPersona
+      tags: [mirror-play]
+      summary: Send a message and get a streaming character response
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequestBody"
+      responses:
+        "200":
+          description: SSE stream of character response
+          content:
+            text/event-stream: {}
+  /mirror-play/feedback:
+    post:
+      operationId: generateFeedback
+      tags: [mirror-play]
+      summary: Generate AI feedback for a completed conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeedbackRequestBody"
+      responses:
+        "200":
+          description: Feedback and scores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackResponse"
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    Scenario:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+        difficulty:
+          type: string
+          enum: [easy, medium, hard]
+        description:
+          type: string
+        persona:
+          type: string
+        openingMessage:
+          type: string
+        scenarioPrompt:
+          type: string
+        personaPrompt:
+          type: string
+      required:
+        - id
+        - name
+        - category
+        - difficulty
+        - description
+        - persona
+        - openingMessage
+        - scenarioPrompt
+        - personaPrompt
+    ChatMessage:
+      type: object
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+      required:
+        - role
+        - content
+    ChatRequestBody:
+      type: object
+      properties:
+        scenarioId:
+          type: string
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+      required:
+        - scenarioId
+        - messages
+    FeedbackRequestBody:
+      type: object
+      properties:
+        scenarioId:
+          type: string
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+      required:
+        - scenarioId
+        - messages
+    FeedbackScore:
+      type: object
+      properties:
+        empathy:
+          type: integer
+        clarity:
+          type: integer
+        defensiveness:
+          type: integer
+        effectiveness:
+          type: integer
+      required:
+        - empathy
+        - clarity
+        - defensiveness
+        - effectiveness
+    FeedbackResponse:
+      type: object
+      properties:
+        scores:
+          $ref: "#/components/schemas/FeedbackScore"
+        strengths:
+          type: array
+          items:
+            type: string
+        improvements:
+          type: array
+          items:
+            type: string
+        suggestedResponses:
+          type: array
+          items:
+            type: string
+        summary:
+          type: string
+      required:
+        - scores
+        - strengths
+        - improvements
+        - suggestedResponses
+        - summary
+    SaveSessionBody:
+      type: object
+      properties:
+        scenarioId:
+          type: string
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        feedback:
+          $ref: "#/components/schemas/FeedbackResponse"
+      required:
+        - scenarioId
+        - messages
+        - feedback
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+        scenarioId:
+          type: string
+        scenarioName:
+          type: string
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        feedback:
+          $ref: "#/components/schemas/FeedbackResponse"
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - scenarioId
+        - scenarioName
+        - messages
+        - feedback
+        - createdAt
