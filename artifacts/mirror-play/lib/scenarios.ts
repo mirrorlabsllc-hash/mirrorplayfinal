@@ -42,8 +42,8 @@ async function loadScenariosFromApi(): Promise<Scenario[]> {
     const raw = Array.isArray(json?.scenarios) ? json.scenarios : [];
 
     const mapped = raw
-      .map((row) => toScenario(row as ScenarioRow))
-      .filter((scenario) => Boolean(scenario.slug && scenario.title));
+      .map((row: ScenarioRow) => toScenario(row))
+      .filter((scenario: Scenario) => Boolean(scenario.slug && scenario.title));
 
     if (mapped.length > 0) {
       cachedApiScenarios = mapped;

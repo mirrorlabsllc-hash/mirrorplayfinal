@@ -22,6 +22,12 @@ import {
   type AchievementDef,
 } from "../lib/gamification";
 
+import {
+  createDefaultStats,
+  updateStats,
+  type ScoreBreakdown,
+} from "../lib/user-stats";
+
 const router: IRouter = Router();
 
 type ChatSsePayload = {
@@ -67,6 +73,22 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: Request, res: 
   if (!scenarioId || !Array.isArray(messages)) {
     res.status(400).json({ error: "invalid_request" });
     return;
+  }
+
+  // ── Server-side daily limit enforcement ──────────────────────
+  // Only enforce on new sessions (first message), not continuation turns
+  if (!sessionId) {
+    const profile = await getOrCreateProfile(userId);
+    const dailyLimit = checkDailyLimit(profile);
+    if (!dailyLimit.allowed) {
+      res.status(429).json({
+        error: "daily_limit_reached",
+        code: "DAILY_LIMIT",
+        sessionsUsed: dailyLimit.sessionsUsed,
+        sessionsLimit: dailyLimit.sessionsLimit,
+      });
+      return;
+    }
   }
 
   try {
@@ -355,41 +377,29 @@ router.get("/mirror-play/stats", requireSupabaseUser, async (req: Request, res: 
     return;
   }
 
-  const categories = ["clarity", "emotionalControl", "assertiveness", "empathy", "effectiveness"] as const;
-  const sums = { clarity: 0, emotionalControl: 0, assertiveness: 0, empathy: 0, effectiveness: 0 };
-  let counted = 0;
-  let lastBreakdown: Record<string, number> | null = null;
-  let previousBreakdown: Record<string, number> | null = null;
+  let stats = createDefaultStats();
 
   for (const s of completed) {
     const fb = (s.lastMeta as any)?.feedback;
     if (!fb?.breakdown) continue;
-    const bd = fb.breakdown;
-    for (const c of categories) {
-      sums[c] += typeof bd[c] === "number" ? bd[c] : 0;
-    }
-    counted++;
-    if (!lastBreakdown) {
-      lastBreakdown = bd;
-    } else if (!previousBreakdown) {
-      previousBreakdown = bd;
-    }
+    const bd = fb.breakdown as ScoreBreakdown;
+    stats = updateStats(stats, bd);
   }
 
-  if (counted === 0) {
+  if (stats.sessionsCompleted === 0) {
     res.json(null);
     return;
   }
 
   res.json({
-    sessionsCompleted: completed.length,
-    averageClarity: Math.round(sums.clarity / counted),
-    averageEmotionalControl: Math.round(sums.emotionalControl / counted),
-    averageAssertiveness: Math.round(sums.assertiveness / counted),
-    averageEmpathy: Math.round(sums.empathy / counted),
-    averageEffectiveness: Math.round(sums.effectiveness / counted),
-    lastBreakdown,
-    previousBreakdown,
+    sessionsCompleted: stats.sessionsCompleted,
+    averageClarity: Math.round(stats.averageClarity),
+    averageEmotionalControl: Math.round(stats.averageEmotionalControl),
+    averageAssertiveness: Math.round(stats.averageAssertiveness),
+    averageEmpathy: Math.round(stats.averageEmpathy),
+    averageEffectiveness: Math.round(stats.averageEffectiveness),
+    lastBreakdown: stats.lastBreakdown,
+    previousBreakdown: stats.previousBreakdown,
   });
 });
 
@@ -441,14 +451,60 @@ router.post("/mirror-play/upgrade", requireSupabaseUser, async (req: Request, re
     return;
   }
 
-  // TODO: Validate receiptToken with RevenueCat/Apple/Google
-  // For now, trust the client (will be replaced with server-side receipt validation)
   if (!receiptToken) {
     res.status(400).json({ error: "Missing receipt token" });
     return;
   }
 
+  // ── Server-side receipt validation via RevenueCat REST API ──
+  const RC_API_KEY = process.env.REVENUECAT_API_KEY;
+  if (!RC_API_KEY) {
+    console.error("REVENUECAT_API_KEY not configured — cannot validate receipts");
+    res.status(503).json({ error: "Payment validation unavailable" });
+    return;
+  }
+
   try {
+    // POST receipt to RevenueCat to validate and associate with user
+    const rcResponse = await fetch("https://api.revenuecat.com/v1/receipts", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${RC_API_KEY}`,
+        "X-Platform": req.body.platform === "android" ? "android" : "ios",
+      },
+      body: JSON.stringify({
+        app_user_id: userId,
+        fetch_token: receiptToken,
+      }),
+    });
+
+    if (!rcResponse.ok) {
+      const errBody = await rcResponse.text();
+      console.error("RevenueCat validation failed:", rcResponse.status, errBody);
+      res.status(403).json({ error: "Receipt validation failed" });
+      return;
+    }
+
+    const rcData = await rcResponse.json() as {
+      subscriber?: {
+        entitlements?: Record<string, { expires_date: string | null }>;
+      };
+    };
+
+    // Verify the subscriber actually has an active entitlement
+    const entitlements = rcData.subscriber?.entitlements ?? {};
+    const hasActivePro = Object.values(entitlements).some((e) => {
+      if (!e.expires_date) return true; // lifetime
+      return new Date(e.expires_date) > new Date();
+    });
+
+    if (!hasActivePro) {
+      res.status(403).json({ error: "No active subscription found" });
+      return;
+    }
+
+    // Receipt is valid — update the profile
     const { db } = await import("@workspace/db");
     const { mirrorPlayProfiles } = await import("@workspace/db/schema");
     const { eq } = await import("drizzle-orm");

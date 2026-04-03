@@ -7,7 +7,7 @@
     "dev": "expo start --lan --port 0",
     "dev:tunnel": "expo start --tunnel --port 0",
     "dev:local": "expo start --localhost --port 0",
-    "build": "node scripts/build.js",
+    "build": "expo export --platform web",
     "serve": "node server/serve.js",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

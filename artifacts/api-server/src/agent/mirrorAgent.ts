@@ -18,6 +18,13 @@ import {
   calculateResponseDelay,
 } from "../lib/response-style";
 import {
+  createDefaultProfile,
+  updateUserProfile,
+  buildMemoryPrompt,
+  type UserEmotionalProfile,
+} from "../lib/user-profile";
+import { getOrCreateProfile } from "../lib/gamification";
+import {
   getScenarioBySlug,
   getScenarios,
   getSession,
@@ -147,7 +154,18 @@ export async function prepareChatTurn(params: {
 
   const turnCount = turnNumber;
   const band = getIntensityBand(updatedState as any);
-  const memoryBlock = ""; // user profile memory not yet persisted in DB
+
+  // Load cross-session emotional memory
+  let memoryBlock = "";
+  try {
+    const gamificationProfile = await getOrCreateProfile(params.userId);
+    const emotionalProfile = (gamificationProfile.profile as unknown as UserEmotionalProfile | null)
+      ?? createDefaultProfile();
+    memoryBlock = buildMemoryPrompt(emotionalProfile);
+  } catch (err) {
+    console.warn("Failed to load emotional profile (non-blocking):", err);
+  }
+
   const topicBlock = buildTopicPrompt(updatedTopics);
   const responseStyle = selectResponseStyle(updatedState as any, turnCount, session.lastMeta?.lastStyle as string);
   const stylePrompt = getStylePrompt(responseStyle);
@@ -605,4 +623,23 @@ export async function completeSession(params: {
   feedback: JsonObject;
 }) {
   await repoCompleteSession(params);
+
+  // Update cross-session emotional memory
+  try {
+    const { db, mirrorPlayProfiles } = await import("@workspace/db");
+    const { eq } = await import("drizzle-orm");
+
+    const gamificationProfile = await getOrCreateProfile(params.userId);
+    const existingProfile = (gamificationProfile.profile as unknown as UserEmotionalProfile | null)
+      ?? createDefaultProfile();
+    const finalState = params.emotionalState as unknown as import("../lib/conversation-state").ConversationState;
+    const updatedProfile = updateUserProfile(existingProfile, finalState);
+
+    await db
+      .update(mirrorPlayProfiles)
+      .set({ profile: updatedProfile as unknown as JsonObject, updatedAt: new Date() })
+      .where(eq(mirrorPlayProfiles.userId, params.userId));
+  } catch (err) {
+    console.error("Failed to update emotional profile (non-blocking):", err);
+  }
 }
