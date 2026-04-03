@@ -67,10 +67,11 @@ function ScenarioCard({ scenario, index }: { scenario: Scenario; index: number }
   const navigate = useNavigate();
   const cat = getCategoryConfig(scenario.category);
   const diff = DIFFICULTY_CONFIG[scenario.difficulty] ?? DIFFICULTY_CONFIG.medium;
+  const slugOrId = (scenario as any).slug ?? scenario.id;
 
   return (
     <button
-      onClick={() => navigate(`/session/${scenario.id}`)}
+      onClick={() => navigate(`/session/${slugOrId}`)}
       className={cn(
         "group relative flex flex-col text-left rounded-2xl border border-border/60 bg-card/80",
         "p-5 transition-all duration-200",
@@ -161,11 +162,25 @@ export default function ScenariosPage() {
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
-  const categories = scenarios
-    ? [...new Set(scenarios.map((s) => s.category.toLowerCase()))]
+  // API currently returns either Scenario[] (per typings) or { scenarios: Scenario[], unlockedScenarioIds: string[] }
+  const scenarioList: Scenario[] = Array.isArray(scenarios)
+    ? scenarios
+    : Array.isArray((scenarios as any)?.scenarios)
+      ? (scenarios as any).scenarios
+      : [];
+
+  console.log("[ScenariosPage]", {
+    isLoading,
+    error: error?.message,
+    scenarioCount: scenarioList.length,
+    rawType: typeof scenarios,
+  });
+
+  const categories = scenarioList.length
+    ? [...new Set(scenarioList.map((s) => s.category.toLowerCase()))]
     : [];
 
-  const filtered = scenarios?.filter((s) => {
+  const filtered = scenarioList.filter((s) => {
     const matchesSearch =
       !search ||
       s.name.toLowerCase().includes(search.toLowerCase()) ||

@@ -25,7 +25,15 @@ export default function ChatPage() {
   const { scenarioId } = useParams<{ scenarioId: string }>();
   const navigate = useNavigate();
   const { data: scenarios } = useListScenarios();
-  const scenario = scenarios?.find((s) => s.id === scenarioId);
+  const scenarioList = Array.isArray(scenarios)
+    ? scenarios
+    : Array.isArray((scenarios as any)?.scenarios)
+      ? (scenarios as any).scenarios
+      : [];
+  const scenario = scenarioList.find(
+    (s) => s.id === scenarioId || (s as any).slug === scenarioId
+  );
+  const scenarioSlug = (scenario as any)?.slug ?? scenario?.id ?? scenarioId;
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -52,7 +60,7 @@ export default function ChatPage() {
 
   const sendMessage = useCallback(
     async (userMessage: string) => {
-      if (!scenarioId || isStreaming) return;
+      if (!scenarioSlug || isStreaming) return;
 
       const newUserMsg: ChatMessage = {
         role: "user" as const,
@@ -74,7 +82,7 @@ export default function ChatPage() {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            scenarioId,
+            scenarioId: scenarioSlug,
             messages: updatedMessages,
             ...(sessionId ? { sessionId } : {}),
           }),
@@ -160,7 +168,7 @@ export default function ChatPage() {
   const handleEndSession = () => {
     navigate("/feedback", {
       state: {
-        scenarioId,
+        scenarioId: scenarioSlug,
         messages,
         sessionId,
       },

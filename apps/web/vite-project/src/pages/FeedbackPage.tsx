@@ -1,45 +1,59 @@
-import { useState, useEffect } from "react";
-import { useLocation, useNavigate, Navigate } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { Navigate, useLocation, useNavigate } from "react-router";
 import { ScoreRing } from "@/components/ScoreRing";
 import { Button } from "@/components/ui/button";
 import {
-  ArrowRight,
-  RotateCcw,
-  TrendingUp,
   AlertCircle,
-  Sparkles,
+  ArrowRight,
   CheckCircle2,
+  RotateCcw,
+  Sparkles,
+  TrendingUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-interface FeedbackScores {
-  empathy: number;
-  clarity: number;
-  defensiveness: number;
-  effectiveness: number;
-}
+type BreakdownKey =
+  | "clarity"
+  | "emotionalControl"
+  | "assertiveness"
+  | "empathy"
+  | "effectiveness";
 
-interface FeedbackData {
-  scores: FeedbackScores;
+type ApiFeedback = {
+  overall?: number;
+  breakdown?: Partial<Record<BreakdownKey, number>>;
+  feedback?: { type: "positive" | "improvement"; message: string }[];
+  suggestions?: { original?: string; improved?: string }[];
+  summary?: string;
+  focusTip?: string;
+};
+
+type ViewFeedback = {
+  overall: number;
+  breakdown: Record<BreakdownKey, number>;
   strengths: string[];
   improvements: string[];
-  suggestedResponses: string[];
+  suggestions: string[];
   summary: string;
-}
+  focusTip?: string;
+};
 
-const SCORE_COLORS: Record<keyof FeedbackScores, string> = {
-  empathy: "#6366F1",
+const SCORE_COLORS: Record<BreakdownKey, string> = {
   clarity: "#10B981",
-  defensiveness: "#F59E0B",
-  effectiveness: "#EC4899",
+  emotionalControl: "#F59E0B",
+  assertiveness: "#EC4899",
+  empathy: "#6366F1",
+  effectiveness: "#06B6D4",
 };
 
 export default function FeedbackPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const [feedback, setFeedback] = useState<FeedbackData | null>(null);
+
+  const [feedback, setFeedback] = useState<ViewFeedback | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [persisting, setPersisting] = useState(false);
 
   const state = location.state as {
     scenarioId?: string;
@@ -49,6 +63,17 @@ export default function FeedbackPage() {
 
   const hasRequiredState = !!(state?.scenarioId && state?.messages);
 
+  const defaultBreakdown: Record<BreakdownKey, number> = useMemo(
+    () => ({
+      clarity: 50,
+      emotionalControl: 50,
+      assertiveness: 50,
+      empathy: 50,
+      effectiveness: 50,
+    }),
+    []
+  );
+
   useEffect(() => {
     if (!hasRequiredState) return;
 
@@ -56,9 +81,7 @@ export default function FeedbackPage() {
       try {
         const res = await fetch("/api/mirror-play/feedback", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             scenarioId: state!.scenarioId,
             messages: state!.messages,
@@ -68,8 +91,58 @@ export default function FeedbackPage() {
 
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-        const data = await res.json();
-        setFeedback(data);
+        const data: ApiFeedback = await res.json();
+        const breakdown: Record<BreakdownKey, number> = {
+          ...defaultBreakdown,
+          ...Object.fromEntries(
+            Object.entries(data.breakdown ?? {}).map(([k, v]) => [
+              k,
+              typeof v === "number"
+                ? Math.max(0, Math.min(100, Math.round(v)))
+                : 50,
+            ])
+          ),
+        } as Record<BreakdownKey, number>;
+
+        const viewFeedback: ViewFeedback = {
+          overall:
+            typeof data.overall === "number"
+              ? Math.max(0, Math.min(100, Math.round(data.overall)))
+              : Math.round(
+                  Object.values(breakdown).reduce((a, b) => a + b, 0) /
+                    Object.values(breakdown).length
+                ),
+          breakdown,
+          strengths: (data.feedback ?? [])
+            .filter((f) => f.type === "positive" && f.message)
+            .map((f) => f.message),
+          improvements: (data.feedback ?? [])
+            .filter((f) => f.type === "improvement" && f.message)
+            .map((f) => f.message),
+          suggestions: (data.suggestions ?? [])
+            .map((s) => s.improved || s.original || "")
+            .filter(Boolean),
+          summary: data.summary ?? "Session analyzed.",
+          focusTip: data.focusTip,
+        };
+
+        setFeedback(viewFeedback);
+
+        // Persist the completed session so gamification/state is updated.
+        setPersisting(true);
+        await fetch("/api/mirror-play/sessions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            scenarioId: state!.scenarioId,
+            messages: state!.messages,
+            feedback: data,
+            sessionId: state!.sessionId,
+          }),
+        }).catch((persistErr) => {
+          console.warn("Failed to persist session (non-blocking):", persistErr);
+        });
+        setPersisting(false);
       } catch (err) {
         setError(
           err instanceof Error ? err.message : "Failed to generate feedback"
@@ -80,22 +153,11 @@ export default function FeedbackPage() {
     };
 
     fetchFeedback();
-  }, [hasRequiredState, state]);
+  }, [defaultBreakdown, hasRequiredState, state]);
 
-  // Redirect back if no state
   if (!hasRequiredState) {
     return <Navigate to="/" replace />;
   }
-
-  const overallScore = feedback
-    ? Math.round(
-        (feedback.scores.empathy +
-          feedback.scores.clarity +
-          (100 - feedback.scores.defensiveness) +
-          feedback.scores.effectiveness) /
-          4
-      )
-    : 0;
 
   if (loading) {
     return (
@@ -163,32 +225,40 @@ export default function FeedbackPage() {
           <div className="shrink-0">
             <ScoreRing
               label="Overall"
-              value={overallScore}
+              value={feedback.overall}
               color="#6366F1"
               size={120}
             />
+            {feedback.focusTip && (
+              <p className="text-xs text-muted-foreground mt-3 text-center max-w-[220px]">
+                {feedback.focusTip}
+              </p>
+            )}
           </div>
 
           {/* Dimension scores */}
-          <div className="flex-1 grid grid-cols-4 gap-4 w-full">
-            {(
-              Object.entries(feedback.scores) as [
-                keyof FeedbackScores,
-                number
-              ][]
-            ).map(([key, value], i) => (
-              <div
-                key={key}
-                style={{ animation: `fadeInUp 0.4s ease-out ${0.2 + i * 0.1}s both` }}
-              >
-                <ScoreRing
-                  label={key.charAt(0).toUpperCase() + key.slice(1)}
-                  value={key === "defensiveness" ? 100 - value : value}
-                  color={SCORE_COLORS[key]}
-                  size={80}
-                />
-              </div>
-            ))}
+          <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 gap-4 w-full">
+            {(Object.entries(feedback.breakdown) as [BreakdownKey, number][]).map(
+              ([key, value], i) => (
+                <div
+                  key={key}
+                  style={{
+                    animation: `fadeInUp 0.4s ease-out ${0.2 + i * 0.1}s both`,
+                  }}
+                >
+                  <ScoreRing
+                    label={
+                      key === "emotionalControl"
+                        ? "Emotional Control"
+                        : key.charAt(0).toUpperCase() + key.slice(1)
+                    }
+                    value={value}
+                    color={SCORE_COLORS[key]}
+                    size={80}
+                  />
+                </div>
+              )
+            )}
           </div>
         </div>
       </div>
@@ -204,9 +274,7 @@ export default function FeedbackPage() {
             <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center">
               <TrendingUp className="w-4 h-4 text-emerald-400" />
             </div>
-            <h3 className="text-sm font-semibold text-foreground">
-              Strengths
-            </h3>
+            <h3 className="text-sm font-semibold text-foreground">Strengths</h3>
           </div>
           <ul className="space-y-2.5">
             {feedback.strengths.map((s, i) => (
@@ -217,6 +285,11 @@ export default function FeedbackPage() {
                 </span>
               </li>
             ))}
+            {feedback.strengths.length === 0 && (
+              <li className="text-sm text-muted-foreground">
+                No specific strengths captured this time.
+              </li>
+            )}
           </ul>
         </div>
 
@@ -242,12 +315,17 @@ export default function FeedbackPage() {
                 </span>
               </li>
             ))}
+            {feedback.improvements.length === 0 && (
+              <li className="text-sm text-muted-foreground">
+                No improvement notes captured this time.
+              </li>
+            )}
           </ul>
         </div>
       </div>
 
       {/* Suggested Responses */}
-      {feedback.suggestedResponses.length > 0 && (
+      {feedback.suggestions.length > 0 && (
         <div
           className="rounded-2xl border border-border/60 bg-card/80 p-5 mb-6"
           style={{ animation: "fadeInUp 0.5s ease-out 0.5s both" }}
@@ -261,7 +339,7 @@ export default function FeedbackPage() {
             </h3>
           </div>
           <div className="space-y-2">
-            {feedback.suggestedResponses.map((resp, i) => (
+            {feedback.suggestions.map((resp, i) => (
               <div
                 key={i}
                 className={cn(
@@ -298,18 +376,17 @@ export default function FeedbackPage() {
           Retry This Scenario
         </Button>
       </div>
+      {persisting && (
+        <p className="text-[11px] text-muted-foreground text-center mt-2">
+          Saving session & updating progress...
+        </p>
+      )}
 
       {/* Animation keyframes */}
       <style>{`
         @keyframes fadeInUp {
-          from {
-            opacity: 0;
-            transform: translateY(12px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
+          from { opacity: 0; transform: translateY(12px); }
+          to { opacity: 1; transform: translateY(0); }
         }
       `}</style>
     </div>
