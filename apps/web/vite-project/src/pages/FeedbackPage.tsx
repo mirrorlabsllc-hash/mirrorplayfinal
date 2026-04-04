@@ -54,11 +54,20 @@ export default function FeedbackPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [persisting, setPersisting] = useState(false);
+  const [timeline, setTimeline] = useState<
+    { role: string; content: string; meta?: any }[]
+  >([]);
 
   const state = location.state as {
     scenarioId?: string;
     messages?: { role: string; content: string }[];
     sessionId?: string;
+    metaTimeline?: Array<{
+      responseType?: string;
+      time: number;
+      state?: Record<string, number>;
+      topics?: unknown[];
+    }>;
   } | null;
 
   const hasRequiredState = !!(state?.scenarioId && state?.messages);
@@ -127,6 +136,20 @@ export default function FeedbackPage() {
         };
 
         setFeedback(viewFeedback);
+
+        if (state?.messages) {
+          const meta = state.metaTimeline ?? [];
+          let aiIndex = 0;
+          const merged = state.messages.map((m) => {
+            if (m.role === "assistant") {
+              const metaEntry = meta[aiIndex] ?? null;
+              aiIndex += 1;
+              return { ...m, meta: metaEntry };
+            }
+            return m;
+          });
+          setTimeline(merged);
+        }
 
         // Persist the completed session so gamification/state is updated.
         setPersisting(true);
@@ -198,6 +221,53 @@ export default function FeedbackPage() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-8">
+      {/* Session timeline */}
+      {timeline.length > 0 && (
+        <div className="rounded-2xl border border-border/60 bg-card/80 p-5 mb-8">
+          <div className="flex items-center gap-2 mb-3">
+            <Sparkles className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-semibold text-foreground">Session replay</h3>
+          </div>
+          <div className="space-y-3 max-h-64 overflow-y-auto pr-2">
+            {timeline.map((t, i) => (
+              <div
+                key={i}
+                className={cn(
+                  "rounded-xl border border-border/40 px-3 py-2",
+                  t.role === "assistant" ? "bg-secondary/40" : "bg-background/40"
+                )}
+              >
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
+                  <span>{t.role === "assistant" ? "Agent" : "You"}</span>
+                  {t.meta?.responseType && (
+                    <span className="px-2 py-0.5 rounded-full bg-card border border-border/60 text-[10px] text-foreground/80">
+                      {t.meta.responseType}
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">
+                  {t.content}
+                </p>
+                {t.meta?.state && (
+                  <div className="grid grid-cols-2 gap-1 mt-2 text-[11px] text-muted-foreground">
+                    {Object.entries(t.meta.state)
+                      .slice(0, 4)
+                      .map(([k, v]) => (
+                        <span key={k}>
+                          {k}:{" "}
+                          <span className="text-foreground/80">
+                            {Math.round(v as number)}
+                          </span>
+                        </span>
+                      ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <div
         className="text-center mb-8"
