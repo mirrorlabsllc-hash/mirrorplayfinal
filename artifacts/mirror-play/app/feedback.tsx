@@ -27,6 +27,7 @@ import type {
   ScoreBreakdown,
   SessionReward,
   Suggestion,
+  TurnMeta,
 } from "@/lib/types";
 
 interface NextChallenge {
@@ -68,6 +69,7 @@ export default function FeedbackScreen() {
     scenarioId?: string;
     scenarioName: string;
     feedbackJson: string;
+    timelineJson?: string;
     messageCount: string;
     previousBreakdownJson?: string;
     rewardsJson?: string;
@@ -96,6 +98,7 @@ export default function FeedbackScreen() {
 
   const breakdown = fb.breakdown ?? { clarity: 0, emotionalControl: 0, assertiveness: 0, empathy: 0, effectiveness: 0 };
   const overall = fb.overall ?? 0;
+  const timeline = parseTimeline(params.timelineJson);
 
   let previousBreakdown: ScoreBreakdown | null = null;
   if (params.previousBreakdownJson) {
@@ -199,6 +202,8 @@ export default function FeedbackScreen() {
         {isRetry && overallDelta !== null && (
           <ImprovementBadge improvement={overallDelta} />
         )}
+
+        {timeline.length > 0 ? <TimelineCard timeline={timeline} /> : null}
 
         {/* Hero: Overall Score Ring */}
         <Animated.View entering={FadeInUp.duration(400).springify().damping(18)}>
@@ -437,6 +442,93 @@ export default function FeedbackScreen() {
   );
 }
 
+function parseTimeline(rawTimeline?: string): Array<{
+  role: string;
+  content: string;
+  meta?: TurnMeta | null;
+}> {
+  if (!rawTimeline) return [];
+  try {
+    const parsed = JSON.parse(rawTimeline) as Array<{
+      role?: string;
+      content?: string;
+      meta?: TurnMeta | null;
+    }>;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is { role: string; content: string; meta?: TurnMeta | null } =>
+        typeof item?.role === "string" && typeof item?.content === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
+function TimelineCard({
+  timeline,
+}: {
+  timeline: Array<{ role: string; content: string; meta?: TurnMeta | null }>;
+}) {
+  return (
+    <View style={styles.timelineCard}>
+      <View style={styles.sectionHeader}>
+        <Feather name="activity" size={16} color={Colors.palette.indigoLight} />
+        <Text style={styles.sectionTitle}>Session replay</Text>
+      </View>
+      {timeline.map((entry, index) => (
+        <View key={`${entry.role}-${index}`} style={styles.timelineBubble}>
+          <View style={styles.timelineBubbleHeader}>
+            <Text style={styles.timelineSpeaker}>
+              {entry.role === "assistant" ? "Agent" : "You"}
+            </Text>
+            {entry.meta?.responseType ? (
+              <View style={styles.timelineMetaPill}>
+                <Text style={styles.timelineMetaPillText}>{entry.meta.responseType}</Text>
+              </View>
+            ) : null}
+          </View>
+          <Text style={styles.timelineContent}>{entry.content}</Text>
+
+          {entry.meta?.state ? (
+            <View style={styles.timelineStateGrid}>
+              {Object.entries(entry.meta.state)
+                .slice(0, 4)
+                .map(([key, value]) => (
+                  <Text key={key} style={styles.timelineStateText}>
+                    {key}: {Math.round(Number(value))}
+                  </Text>
+                ))}
+            </View>
+          ) : null}
+
+          {entry.meta?.topics?.length ? (
+            <View style={styles.timelineTopicWrap}>
+              {entry.meta.topics.slice(0, 4).map((topic, topicIndex) => (
+                <View key={`${topicIndex}-${String(topic)}`} style={styles.timelineTopicChip}>
+                  <Text style={styles.timelineTopicText}>{formatTopic(topic)}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function formatTopic(topic: unknown): string {
+  if (typeof topic === "string") return topic;
+  if (
+    typeof topic === "object" &&
+    topic !== null &&
+    "label" in topic &&
+    typeof (topic as { label?: unknown }).label === "string"
+  ) {
+    return (topic as { label: string }).label;
+  }
+  return JSON.stringify(topic);
+}
+
 function ImprovementBadge({ improvement }: { improvement: number }) {
   const isPositive = improvement > 0;
   const isNegative = improvement < 0;
@@ -554,6 +646,80 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
     gap: 16,
+  },
+  timelineCard: {
+    backgroundColor: Colors.palette.slateCard,
+    borderRadius: 18,
+    padding: 16,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: Colors.palette.slateBorder,
+  },
+  timelineBubble: {
+    backgroundColor: Colors.palette.surface,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: Colors.palette.slateBorder,
+    gap: 8,
+  },
+  timelineBubbleHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  timelineSpeaker: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 12,
+    color: Colors.palette.textSecondary,
+  },
+  timelineMetaPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: Colors.palette.indigo + "18",
+    borderWidth: 1,
+    borderColor: Colors.palette.indigo + "28",
+  },
+  timelineMetaPillText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 10,
+    color: Colors.palette.indigoLight,
+  },
+  timelineContent: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 13,
+    lineHeight: 20,
+    color: Colors.palette.textPrimary,
+  },
+  timelineStateGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  timelineStateText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 11,
+    color: Colors.palette.textSecondary,
+  },
+  timelineTopicWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  timelineTopicChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: Colors.palette.surface,
+    borderWidth: 1,
+    borderColor: Colors.palette.slateBorder,
+  },
+  timelineTopicText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 11,
+    color: Colors.palette.textSecondary,
   },
   heroCard: {
     backgroundColor: Colors.palette.slateCard,

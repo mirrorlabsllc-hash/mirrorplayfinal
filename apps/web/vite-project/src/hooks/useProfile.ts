@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 
 export interface ProfileResponse {
   xp: number;
@@ -10,36 +10,32 @@ export interface ProfileResponse {
   totalSessions: number;
   subscriptionTier: string | null;
   dailySessionsUsed: number;
-  dailySessionsLimit: number;
+  dailySessionsLimit: number | null;
   isPremium: boolean;
+  onboardingCompletedAt: string | null;
+  shouldRepromptOnboarding: boolean;
+  breakdownArea: string | null;
+  focusArea: string | null;
+  intensity: number;
+  note: string | null;
   achievements: Array<{ id: string; title: string; earned: boolean }>;
 }
 
+export const profileQueryKey = ["mirror-play", "profile"] as const;
+
+async function fetchProfile(): Promise<ProfileResponse> {
+  const res = await fetch("/api/mirror-play/profile");
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+
+  return (await res.json()) as ProfileResponse;
+}
+
 export function useProfile() {
-  const [data, setData] = useState<ProfileResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const res = await fetch("/api/mirror-play/profile");
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = (await res.json()) as ProfileResponse;
-        if (!cancelled) setData(json);
-      } catch (err) {
-        if (!cancelled)
-          setError(err instanceof Error ? err.message : "Failed to load profile");
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  return { data, loading, error };
+  return useQuery({
+    queryKey: profileQueryKey,
+    queryFn: fetchProfile,
+    retry: 1,
+  });
 }

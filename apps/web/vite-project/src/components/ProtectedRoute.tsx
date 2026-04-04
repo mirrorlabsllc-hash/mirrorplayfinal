@@ -1,12 +1,23 @@
-import { Navigate } from "react-router";
+import { Navigate, useLocation } from "react-router";
 import { useAuth } from "@/contexts/AuthContext";
+import { useProfile } from "@/hooks/useProfile";
+import { useOnboarding } from "@/contexts/OnboardingContext";
 
-export function ProtectedRoute({ children }: { children: React.ReactNode }) {
+type ProtectedRouteProps = {
+  children: React.ReactNode;
+  allowOnboardingIncomplete?: boolean;
+};
+
+export function ProtectedRoute({
+  children,
+  allowOnboardingIncomplete = false,
+}: ProtectedRouteProps) {
   const { user, loading } = useAuth();
+  const location = useLocation();
+  const { bypassForSession } = useOnboarding();
+  const { data: profile, isLoading: profileLoading, error: profileError } = useProfile();
 
-  console.log("[ProtectedRoute]", { loading, hasUser: !!user, email: user?.email });
-
-  if (loading) {
+  if (loading || (!!user && profileLoading)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
@@ -19,6 +30,23 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  const needsOnboarding = !profileError && !profile?.onboardingCompletedAt && !bypassForSession;
+
+  if (!allowOnboardingIncomplete && needsOnboarding) {
+    return (
+      <Navigate
+        to="/welcome"
+        replace
+        state={{ from: `${location.pathname}${location.search}${location.hash}` }}
+      />
+    );
+  }
+
+  if (allowOnboardingIncomplete && profile?.onboardingCompletedAt) {
+    const destination = (location.state as { from?: string } | null)?.from ?? "/";
+    return <Navigate to={destination} replace />;
   }
 
   return <>{children}</>;

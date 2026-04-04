@@ -30,7 +30,10 @@ import { authHeaders } from "@/lib/supabase";
 import { fallbackScenarioCatalog } from "@/lib/scenario-catalog";
 import { loadScenarios } from "@/lib/scenarios";
 import type { Scenario, UserStats, GamificationProfile } from "@/lib/types";
-import { ONBOARDING_COMPLETE_KEY } from "./onboarding";
+import {
+  ONBOARDING_COMPLETE_KEY,
+  consumeSkippedOnboardingAllowance,
+} from "./onboarding";
 
 const CATEGORIES = ["All", "Career", "Personal", "Family", "Relationships"];
 
@@ -177,12 +180,35 @@ export default function ScenariosScreen() {
 
   async function checkOnboarding() {
     try {
-      const value = await AsyncStorage.getItem(ONBOARDING_COMPLETE_KEY);
-      if (value !== "true") {
+      const localCompletedAt = await AsyncStorage.getItem(ONBOARDING_COMPLETE_KEY);
+      if (localCompletedAt) {
+        setOnboardingChecked(true);
+        return;
+      }
+
+      const baseUrl = getApiUrl();
+      const res = await fetch(`${baseUrl}api/mirror-play/profile`, {
+        headers: await authHeaders(),
+      });
+
+      if (res.ok) {
+        const profile = (await res.json()) as GamificationProfile;
+        const completedAt = profile.preferences?.onboardingCompletedAt;
+        if (completedAt) {
+          await AsyncStorage.setItem(ONBOARDING_COMPLETE_KEY, completedAt);
+          setGamificationProfile(profile);
+          setOnboardingChecked(true);
+          return;
+        }
+      }
+
+      if (!consumeSkippedOnboardingAllowance()) {
         router.replace("/onboarding" as Parameters<typeof router.replace>[0]);
         return;
       }
-    } catch {}
+    } catch {
+      // If onboarding cannot be verified, allow the home screen instead of trapping users.
+    }
     setOnboardingChecked(true);
   }
 
@@ -412,6 +438,9 @@ export default function ScenariosScreen() {
                   />
                 </View>
               )}
+              {gamificationProfile?.preferences?.breakdownArea ? (
+                <FocusChips profile={gamificationProfile} />
+              ) : null}
               {statsLoaded && stats ? (
                 <StatsCard stats={stats} />
               ) : null}
@@ -486,6 +515,59 @@ export default function ScenariosScreen() {
           onClose={() => setLockedModalScenario(null)}
         />
       )}
+    </View>
+  );
+}
+
+function formatPreferenceLabel(value: string | null | undefined): string | null {
+  if (!value) return null;
+  return value
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function FocusChips({ profile }: { profile: GamificationProfile }) {
+  const chips = [
+    {
+      icon: "alert-circle" as const,
+      label: "Breakdown",
+      value: formatPreferenceLabel(profile.preferences.breakdownArea),
+    },
+    {
+      icon: "target" as const,
+      label: "Focus",
+      value: formatPreferenceLabel(profile.preferences.focusArea),
+    },
+    {
+      icon: "activity" as const,
+      label: "Intensity",
+      value: `${profile.preferences.intensity}/100`,
+    },
+  ].filter((chip) => chip.value);
+
+  if (chips.length === 0) return null;
+
+  return (
+    <View style={styles.focusSection}>
+      <View style={styles.focusSectionHeader}>
+        <Text style={styles.focusSectionTitle}>Personal focus</Text>
+        <Text style={styles.focusSectionSubtitle}>Set from onboarding</Text>
+      </View>
+      <View style={styles.focusChipRow}>
+        {chips.map((chip) => (
+          <View key={chip.label} style={styles.focusChip}>
+            <Feather name={chip.icon} size={13} color={Colors.palette.indigoLight} />
+            <Text style={styles.focusChipLabel}>{chip.label}:</Text>
+            <Text style={styles.focusChipValue}>{chip.value}</Text>
+          </View>
+        ))}
+      </View>
+      {profile.preferences.note ? (
+        <Text style={styles.focusNote} numberOfLines={2}>
+          "{profile.preferences.note}"
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -1029,6 +1111,62 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.palette.slateBorder,
     gap: 8,
+  },
+  focusSection: {
+    backgroundColor: Colors.palette.slateCard,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: Colors.palette.slateBorder,
+    gap: 12,
+  },
+  focusSectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  focusSectionTitle: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 15,
+    color: Colors.palette.textPrimary,
+  },
+  focusSectionSubtitle: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 12,
+    color: Colors.palette.textMuted,
+  },
+  focusChipRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  focusChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: Colors.palette.surface,
+    borderWidth: 1,
+    borderColor: Colors.palette.slateBorder,
+  },
+  focusChipLabel: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 12,
+    color: Colors.palette.textSecondary,
+  },
+  focusChipValue: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 12,
+    color: Colors.palette.textPrimary,
+  },
+  focusNote: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.palette.textSecondary,
   },
   progressLabelRow: {
     flexDirection: "row",

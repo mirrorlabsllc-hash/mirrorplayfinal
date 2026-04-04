@@ -27,6 +27,13 @@ import {
   updateStats,
   type ScoreBreakdown,
 } from "../lib/user-stats";
+import {
+  buildStoredProfilePreferences,
+  parseStoredProfilePreferences,
+  profilePreferencesInputSchema,
+} from "../lib/profile-preferences";
+import { db, mirrorPlayProfiles } from "@workspace/db";
+import { eq } from "drizzle-orm";
 
 const router: IRouter = Router();
 
@@ -40,6 +47,37 @@ type ChatSsePayload = {
 
 const writeSse = (res: Response, payload: ChatSsePayload): void => {
   res.write(`data: ${JSON.stringify(payload)}\n\n`);
+};
+
+const buildProfileResponse = (profile: Awaited<ReturnType<typeof getOrCreateProfile>>) => {
+  const lvl = levelFromXp(profile.xp);
+  const dailyLimit = checkDailyLimit(profile);
+  const earnedIds = new Set(profile.achievements as string[]);
+  const preferences = parseStoredProfilePreferences(profile);
+
+  return {
+    xp: profile.xp,
+    level: lvl.level,
+    currentLevelXp: lvl.currentLevelXp,
+    nextLevelXp: lvl.nextLevelXp,
+    currentStreak: profile.currentStreak,
+    longestStreak: profile.longestStreak,
+    totalSessions: profile.totalSessions,
+    subscriptionTier: profile.subscriptionTier,
+    dailySessionsUsed: dailyLimit.sessionsUsed,
+    dailySessionsLimit: dailyLimit.isPremium ? null : dailyLimit.sessionsLimit,
+    isPremium: dailyLimit.isPremium,
+    onboardingCompletedAt: preferences.onboardingCompletedAt,
+    shouldRepromptOnboarding: preferences.shouldRepromptOnboarding,
+    breakdownArea: preferences.breakdownArea,
+    focusArea: preferences.focusArea,
+    intensity: preferences.intensity,
+    note: preferences.note,
+    achievements: ACHIEVEMENTS.map((a) => ({
+      ...a,
+      earned: earnedIds.has(a.id),
+    })),
+  };
 };
 
 router.get("/mirror-play/scenarios", requireSupabaseUser, async (req: Request, res: Response) => {
@@ -408,27 +446,32 @@ router.get("/mirror-play/stats", requireSupabaseUser, async (req: Request, res: 
 router.get("/mirror-play/profile", requireSupabaseUser, async (req: Request, res: Response) => {
   const userId = (req as Request & { userId?: string }).userId!;
   const profile = await getOrCreateProfile(userId);
-  const lvl = levelFromXp(profile.xp);
-  const dailyLimit = checkDailyLimit(profile);
-  const earnedIds = new Set(profile.achievements as string[]);
+  res.json(buildProfileResponse(profile));
+});
 
-  res.json({
-    xp: profile.xp,
-    level: lvl.level,
-    currentLevelXp: lvl.currentLevelXp,
-    nextLevelXp: lvl.nextLevelXp,
-    currentStreak: profile.currentStreak,
-    longestStreak: profile.longestStreak,
-    totalSessions: profile.totalSessions,
-    subscriptionTier: profile.subscriptionTier,
-    dailySessionsUsed: dailyLimit.sessionsUsed,
-    dailySessionsLimit: dailyLimit.sessionsLimit,
-    isPremium: dailyLimit.isPremium,
-    achievements: ACHIEVEMENTS.map((a) => ({
-      ...a,
-      earned: earnedIds.has(a.id),
-    })),
-  });
+router.post("/mirror-play/profile/preferences", requireSupabaseUser, async (req: Request, res: Response) => {
+  const userId = (req as Request & { userId?: string }).userId!;
+  const parsed = profilePreferencesInputSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    res.status(400).json({ error: "invalid_request" });
+    return;
+  }
+
+  await getOrCreateProfile(userId);
+
+  const preferences = buildStoredProfilePreferences(parsed.data, new Date().toISOString());
+
+  await db
+    .update(mirrorPlayProfiles)
+    .set({
+      preferences,
+      updatedAt: new Date(),
+    })
+    .where(eq(mirrorPlayProfiles.userId, userId));
+
+  const updatedProfile = await getOrCreateProfile(userId);
+  res.json(buildProfileResponse(updatedProfile));
 });
 
 router.get("/mirror-play/daily-limit", requireSupabaseUser, async (req: Request, res: Response) => {
