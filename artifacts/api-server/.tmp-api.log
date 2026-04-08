@@ -1,0 +1,6 @@
+
+> @workspace/api-server@0.0.0 dev C:\Users\levij\Downloads\Mirror-Play\artifacts\api-server
+> tsx ./src/index.ts
+
+PORT not set. Falling back to default port 8080.
+Server listening on port 8080

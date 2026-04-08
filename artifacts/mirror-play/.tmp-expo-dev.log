@@ -1,0 +1,15 @@
+
+> @workspace/mirror-play@0.0.0 dev C:\Users\levij\Downloads\Mirror-Play\artifacts\mirror-play
+> expo start --lan --port 0 "--" "--web" "--port" "8083"
+
+env: load .env
+env: export EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY EXPO_PUBLIC_API_URL
+Starting project at C:\Users\levij\Downloads\Mirror-Play\artifacts\mirror-play
+Starting Metro Bundler
+Waiting on http://localhost:8083
+Logs for your project will appear below.
+Web Bundled 1341ms node_modules\.pnpm\expo-router@6.0.23_@types+r_647f0c9f9fafa8cae778bbb6d28cc5ec\node_modules\expo-router\entry.js (1509 modules)
+ LOG  [web] Logs will appear in the browser console
+Web node_modules\.pnpm\expo-router@6.0.23_@types+r_647f0c9f9fafa8cae778bbb6d28cc5ec\node_modules\expo-router\entry.js ░░░░░░░░░░░░░░░░  0.0% (0/1)
+Web Bundled 80ms node_modules\.pnpm\expo-router@6.0.23_@types+r_647f0c9f9fafa8cae778bbb6d28cc5ec\node_modules\expo-router\entry.js (1 module)
+ LOG  [web] Logs will appear in the browser console
