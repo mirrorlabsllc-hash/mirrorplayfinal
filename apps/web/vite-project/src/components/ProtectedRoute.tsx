@@ -17,7 +17,7 @@ export function ProtectedRoute({
   const { bypassForSession } = useOnboarding();
   const { data: profile, isLoading: profileLoading, error: profileError } = useProfile();
 
-  if (loading || (!!user && profileLoading)) {
+  if (loading || (!!user && profileLoading && !allowOnboardingIncomplete)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
