@@ -4,3 +4,4 @@
 
 PORT not set. Falling back to default port 8080.
 Server listening on port 8080
+ ELIFECYCLE  Command failed with exit code 4294967295.
