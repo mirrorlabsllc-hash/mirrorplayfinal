@@ -13,7 +13,7 @@ interface Props {
   trigger: boolean;
 }
 
-const COLORS = ["#5B5FEF", "#7B7FF5", "#34C77B", "#F6A623", "#FF5C6C", "#E06CFF", "#FFD700"];
+const COLORS = ["#C4B8D3", "#A898BF", "#D8CBB0", "#5FBF7E", "#D65B66", "#E0AD4A", "#D4B44E"];
 const PARTICLE_COUNT = 40;
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
 

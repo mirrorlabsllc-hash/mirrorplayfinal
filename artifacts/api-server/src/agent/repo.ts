@@ -119,7 +119,7 @@ export async function insertTurnStub(params: {
     updatedState: {},
     updatedTopics: [],
     meta,
-  });
+  }).onConflictDoNothing();
 }
 
 export async function updateTurnAssistant(params: {
@@ -128,20 +128,35 @@ export async function updateTurnAssistant(params: {
   assistantResponse: string;
   updatedState: JsonObject;
   updatedTopics: JsonArray;
-  meta: JsonObject;
+  meta?: JsonObject;
   idempotencyKey?: string;
 }) {
-  const mergedMeta: JsonObject = {
-    ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}),
-    ...params.meta,
+  const updateFields: {
+    assistantResponse: string;
+    updatedState: JsonObject;
+    updatedTopics: JsonArray;
+    meta?: JsonObject;
+  } = {
+    assistantResponse: params.assistantResponse,
+    updatedState: params.updatedState,
+    updatedTopics: params.updatedTopics,
   };
+
+  if (params.meta) {
+    const mergedMeta = {
+      ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}),
+      ...params.meta,
+    };
+    updateFields.meta = mergedMeta;
+  } else if (params.idempotencyKey) {
+    // Preserve idempotency key for duplicate handling without storing sensitive meta.
+    updateFields.meta = { idempotencyKey: params.idempotencyKey };
+  }
+
   await db
     .update(mirrorPlayTurns)
     .set({
-      assistantResponse: params.assistantResponse,
-      updatedState: params.updatedState,
-      updatedTopics: params.updatedTopics,
-      meta: mergedMeta,
+      ...updateFields,
     })
     .where(
       and(
@@ -156,16 +171,29 @@ export async function updateSessionAfterTurn(params: {
   emotionalState: JsonObject;
   topics: JsonArray;
   history: JsonArray;
-  lastMeta: JsonObject;
+  lastMeta?: JsonObject;
 }) {
+  const updateFields: {
+    emotionalState: JsonObject;
+    topics: JsonArray;
+    history: JsonArray;
+    updatedAt: Date;
+    lastMeta?: JsonObject;
+  } = {
+    emotionalState: params.emotionalState,
+    topics: params.topics,
+    history: params.history,
+    updatedAt: new Date(),
+  };
+
+  if (params.lastMeta) {
+    updateFields.lastMeta = params.lastMeta;
+  }
+
   await db
     .update(mirrorPlaySessions)
     .set({
-      emotionalState: params.emotionalState,
-      topics: params.topics,
-      history: params.history,
-      lastMeta: params.lastMeta,
-      updatedAt: new Date(),
+      ...updateFields,
     })
     .where(eq(mirrorPlaySessions.id, params.sessionId));
 }

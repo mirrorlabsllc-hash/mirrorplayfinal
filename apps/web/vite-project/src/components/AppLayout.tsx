@@ -2,10 +2,12 @@ import { useAuth } from "@/contexts/AuthContext";
 import { LogOut, MessageSquare, Sparkles } from "lucide-react";
 import { useProfile } from "@/hooks/useProfile";
 import { cn } from "@/lib/utils";
+import { useNavigate } from "react-router";
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, signOut } = useAuth();
   const { data: profile } = useProfile();
+  const navigate = useNavigate();
 
   const finiteLimit = profile?.dailySessionsLimit ?? null;
   const limitPct = profile && finiteLimit
@@ -70,10 +72,21 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   </span>
                   <span className="text-sm font-medium text-foreground">
                     {profile.isPremium
-                      ? "Unlimited sessions are unlocked for today."
-                      : `${profile.dailySessionsUsed} of ${finiteLimit ?? 0} sessions used today.`}
+                      ? "Unlimited insights unlocked."
+                      : `${profile.dailySessionsUsed} of ${finiteLimit ?? 0} free insights used today`}
                   </span>
                 </div>
+                {!profile.isPremium && (
+                  <button
+                    type="button"
+                    onClick={() => navigate("/pricing")}
+                    className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium transition-colors hover:text-white group"
+                    style={{ color: "#d4c9a8" }}
+                  >
+                    <Sparkles className="h-3 w-3 transition-transform group-hover:scale-110" />
+                    Unlock unlimited insights → Upgrade to Pro
+                  </button>
+                )}
                 <p className="mt-2 text-xs text-muted-foreground">
                   Mirror Play trains emotional control, tone awareness, and clarity under pressure.
                 </p>
@@ -100,10 +113,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 {!profile.isPremium && (
                   <button
                     type="button"
-                    onClick={() => alert("Upgrade flow coming soon.")}
-                    className="self-start text-xs font-medium text-primary transition-colors hover:text-white"
+                    onClick={() => navigate("/pricing")}
+                    className="self-start text-xs font-medium transition-colors hover:text-white"
+                    style={{ color: "#d4c9a8" }}
                   >
-                    Need more reps today? Upgrade to Pro
+                    Need more reps? Upgrade to Pro →
                   </button>
                 )}
               </div>

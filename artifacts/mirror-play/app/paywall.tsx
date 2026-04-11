@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from "react";
+﻿import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -52,9 +51,8 @@ export default function PaywallScreen() {
   const yearlyPkg = packages.find((p) => p.packageType === "ANNUAL");
   const monthlyPkg = packages.find((p) => p.packageType === "MONTHLY");
 
-  // Compute save % dynamically from real prices
   const savePct =
-    yearlyPkg && monthlyPkg
+    yearlyPkg && monthlyPkg && monthlyPkg.product.price > 0
       ? Math.round(
           ((monthlyPkg.product.price * 12 - yearlyPkg.product.price) /
             (monthlyPkg.product.price * 12)) *
@@ -66,8 +64,7 @@ export default function PaywallScreen() {
     const pkg = selectedPlan === "yearly" ? yearlyPkg : monthlyPkg;
 
     if (Platform.OS === "web" || !pkg) {
-      // Web fallback or no packages loaded — show placeholder
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
       alert("In-app purchases are available on iOS and Android.");
       return;
     }
@@ -105,207 +102,220 @@ export default function PaywallScreen() {
   }
 
   return (
-    <View style={[styles.container, { paddingTop: topPad }]}>
-      {/* Header */}
-      <View style={styles.headerRow}>
-        <AnimatedPressable
-          onPress={() => {
-            Haptics.selectionAsync();
-            router.back();
-          }}
-          style={styles.closeBtn}
-          scaleDown={0.9}
-        >
-          <Feather name="x" size={20} color={Colors.palette.textSecondary} />
-        </AnimatedPressable>
-        <Text style={styles.headerTitle}>Go Premium</Text>
-        <View style={{ width: 40 }} />
-      </View>
-
-      <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad + 40 }]}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Hero */}
-        <View style={styles.heroSection}>
-          <LinearGradient
-            colors={["#FFD70022", "#FFD70008", "transparent"]}
-            style={StyleSheet.absoluteFill}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-          />
-          <Text style={styles.crown}>👑</Text>
-          <Text style={styles.heroTitle}>Mirror Play Pro</Text>
-          <Text style={styles.heroSubtitle}>
-            {isFromLimit
-              ? "You've used all 3 free sessions today.\nUpgrade to keep practicing."
-              : "Unlock your full communication potential."}
-          </Text>
-        </View>
-
-        {/* Perks */}
-        <View style={styles.perksCard}>
-          {PERKS.map((perk, i) => (
-            <View key={i} style={styles.perkRow}>
-              <View style={styles.perkIconWrap}>
-                <Feather name={perk.icon} size={18} color="#FFD700" />
-              </View>
-              <View style={styles.perkText}>
-                <Text style={styles.perkTitle}>{perk.title}</Text>
-                <Text style={styles.perkDesc}>{perk.desc}</Text>
-              </View>
-            </View>
-          ))}
-        </View>
-
-        {/* Pricing Cards */}
-        <View style={styles.pricingSection}>
-          {/* Yearly — best value */}
+    <LinearGradient
+      colors={[Colors.palette.cosmicDepth, Colors.palette.surface, Colors.palette.cosmicSurface]}
+      style={styles.gradientBg}
+      start={{ x: 0.5, y: 0 }}
+      end={{ x: 0.5, y: 1 }}
+    >
+      <View style={[styles.container, { paddingTop: topPad }]}> 
+        <View style={styles.headerRow}>
           <AnimatedPressable
             onPress={() => {
               Haptics.selectionAsync();
-              setSelectedPlan("yearly");
+              router.back();
             }}
-            style={[
-              styles.pricingCard,
-              selectedPlan === "yearly" && styles.pricingCardPrimary,
-            ]}
-            scaleDown={0.98}
+            style={styles.closeBtn}
+            scaleDown={0.9}
+            haptic
           >
-            {selectedPlan === "yearly" && (
-              <LinearGradient
-                colors={["#FFD70018", "#FFD70005"]}
-                style={StyleSheet.absoluteFill}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-              />
-            )}
-            <View style={styles.saveBadge}>
-              <Text style={styles.saveBadgeText}>SAVE {savePct}%</Text>
-            </View>
-            <View style={styles.pricingInfo}>
-              <Text style={styles.pricingPlan}>Yearly</Text>
-              <View style={styles.priceRow}>
-                <Text style={styles.priceAmount}>
-                  {yearlyPkg?.product.pricePerMonthString ?? "$4.99"}
-                </Text>
-                <Text style={styles.pricePeriod}>/month</Text>
-              </View>
-              <Text style={styles.priceBilled}>
-                {yearlyPkg ? `${yearlyPkg.product.priceString} billed annually` : "$59.99 billed annually"}
-              </Text>
-            </View>
-            <Feather
-              name={selectedPlan === "yearly" ? "check-circle" : "circle"}
-              size={22}
-              color={selectedPlan === "yearly" ? "#FFD700" : Colors.palette.textMuted}
-            />
+            <Feather name="x" size={20} color={Colors.palette.textSecondary} />
           </AnimatedPressable>
-
-          {/* Monthly */}
-          <AnimatedPressable
-            onPress={() => {
-              Haptics.selectionAsync();
-              setSelectedPlan("monthly");
-            }}
-            style={[
-              styles.pricingCard,
-              selectedPlan === "monthly" && styles.pricingCardPrimary,
-            ]}
-            scaleDown={0.98}
-          >
-            <View style={styles.pricingInfo}>
-              <Text style={styles.pricingPlan}>Monthly</Text>
-              <View style={styles.priceRow}>
-                <Text style={styles.priceAmount}>
-                  {monthlyPkg?.product.priceString ?? "$11.99"}
-                </Text>
-                <Text style={styles.pricePeriod}>/month</Text>
-              </View>
-              <Text style={styles.priceBilled}>Cancel anytime</Text>
-            </View>
-            <Feather
-              name={selectedPlan === "monthly" ? "check-circle" : "circle"}
-              size={22}
-              color={selectedPlan === "monthly" ? "#FFD700" : Colors.palette.textMuted}
-            />
-          </AnimatedPressable>
+          <Text style={styles.headerTitle}>Go Premium</Text>
+          <View style={{ width: 40 }} />
         </View>
 
-        {/* Social proof */}
-        <View style={styles.socialProofCard}>
-          <Text style={styles.socialProofText}>
-            ⭐ "Mirror Play completely changed how I handle difficult conversations at work."
-          </Text>
-          <Text style={styles.socialProofAuthor}>— Sarah K., Product Manager</Text>
-        </View>
-
-        {/* Terms */}
-        <Text style={styles.termsText}>
-          Payment will be charged to your App Store account. Subscription automatically renews unless
-          canceled at least 24 hours before the end of the current period.
-        </Text>
-      </ScrollView>
-
-      {/* Sticky CTA */}
-      <View style={[styles.stickyFooter, { paddingBottom: bottomPad + 12 }]}>
-        <AnimatedPressable
-          onPress={handlePurchase}
-          disabled={purchasing}
-          style={[
-            styles.ctaBtn,
-            purchasing && { opacity: 0.7 },
-          ]}
-          scaleDown={0.97}
-          haptic
+        <ScrollView
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad + 32 }]}
+          showsVerticalScrollIndicator={false}
         >
-          <LinearGradient
-            colors={["#FFD700", "#FFA500"]}
-            style={StyleSheet.absoluteFill}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-          />
-          {purchasing ? (
-            <ActivityIndicator color="#1A1B2E" />
-          ) : (
-            <Text style={styles.ctaBtnText}>Start Free Trial</Text>
-          )}
-        </AnimatedPressable>
-        <View style={styles.footerLinks}>
-          <Pressable onPress={handleRestore} disabled={restoring}>
-            <Text style={styles.restoreText}>
-              {restoring ? "Restoring..." : "Restore Purchase"}
+          <View style={styles.heroSection}>
+            <LinearGradient
+              colors={[Colors.palette.gold + "26", Colors.palette.gold + "08", "transparent"]}
+              style={StyleSheet.absoluteFill}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+            />
+            <View style={styles.crownWrap}><Feather name="award" size={34} color={Colors.palette.gold} /></View>
+            <Text style={styles.heroTitle}>Mirror Play Pro</Text>
+            <Text style={styles.heroSubtitle}>
+              {isFromLimit
+                ? "You've used all 3 free sessions today. Upgrade to keep practicing."
+                : "Unlock your full communication potential."}
             </Text>
-          </Pressable>
-          <Text style={styles.footerDot}>·</Text>
-          <Pressable onPress={() => router.back()}>
-            <Text style={styles.skipText}>Maybe later</Text>
-          </Pressable>
+            <View style={styles.heroGlow} />
+            {isFromLimit ? (
+              <View style={styles.limitBadge}>
+                <Text style={styles.limitBadgeText}>Daily cap reached</Text>
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.perksCard}>
+            {PERKS.map((perk, i) => (
+              <View key={perk.title} style={[styles.perkRow, i === PERKS.length - 1 ? {} : styles.perkDivider]}>
+                <View style={styles.perkIconWrap}>
+                  <Feather name={perk.icon} size={18} color={Colors.palette.gold} />
+                </View>
+                <View style={styles.perkText}>
+                  <Text style={styles.perkTitle}>{perk.title}</Text>
+                  <Text style={styles.perkDesc}>{perk.desc}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.pricingSection}>
+            <AnimatedPressable
+              onPress={() => {
+                Haptics.selectionAsync();
+                setSelectedPlan("yearly");
+              }}
+              style={[
+                styles.pricingCard,
+                selectedPlan === "yearly" && styles.pricingCardPrimary,
+              ]}
+              scaleDown={0.98}
+            >
+              {selectedPlan === "yearly" && (
+                <LinearGradient
+                  colors={[Colors.palette.gold + "18", Colors.palette.gold + "05"]}
+                  style={StyleSheet.absoluteFill}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                />
+              )}
+              <View style={styles.saveBadge}>
+                <Text style={styles.saveBadgeText}>SAVE {savePct}%</Text>
+              </View>
+              <View style={styles.pricingInfo}>
+                <Text style={styles.pricingPlan}>Yearly</Text>
+                <View style={styles.priceRow}>
+                  <Text style={styles.priceAmount}>
+                    {yearlyPkg?.product.pricePerMonthString ?? "$4.99"}
+                  </Text>
+                  <Text style={styles.pricePeriod}>/month</Text>
+                </View>
+                <Text style={styles.priceBilled}>
+                  {yearlyPkg
+                    ? `${yearlyPkg.product.priceString} billed annually`
+                    : "$59.99 billed annually"}
+                </Text>
+              </View>
+              <Feather
+                name={selectedPlan === "yearly" ? "check-circle" : "circle"}
+                size={22}
+                color={selectedPlan === "yearly" ? Colors.palette.gold : Colors.palette.textMuted}
+              />
+            </AnimatedPressable>
+
+            <AnimatedPressable
+              onPress={() => {
+                Haptics.selectionAsync();
+                setSelectedPlan("monthly");
+              }}
+              style={[
+                styles.pricingCard,
+                selectedPlan === "monthly" && styles.pricingCardPrimary,
+              ]}
+              scaleDown={0.98}
+            >
+              <View style={styles.pricingInfo}>
+                <Text style={styles.pricingPlan}>Monthly</Text>
+                <View style={styles.priceRow}>
+                  <Text style={styles.priceAmount}>
+                    {monthlyPkg?.product.priceString ?? "$11.99"}
+                  </Text>
+                  <Text style={styles.pricePeriod}>/month</Text>
+                </View>
+                <Text style={styles.priceBilled}>Cancel anytime</Text>
+              </View>
+              <Feather
+                name={selectedPlan === "monthly" ? "check-circle" : "circle"}
+                size={22}
+                color={selectedPlan === "monthly" ? Colors.palette.gold : Colors.palette.textMuted}
+              />
+            </AnimatedPressable>
+          </View>
+
+          <View style={styles.socialProofCard}>
+            <Text style={styles.socialProofText}>
+              “Mirror Play completely changed how I handle difficult conversations at work.”
+            </Text>
+            <Text style={styles.socialProofAuthor}>— Sarah K., Product Manager</Text>
+          </View>
+
+          <Text style={styles.termsText}>
+            Payment is charged to your App Store account. Subscription auto-renews unless
+            canceled at least 24 hours before period end.
+          </Text>
+        </ScrollView>
+
+        <View style={[styles.stickyFooter, { paddingBottom: bottomPad + 12 }]}>
+          <AnimatedPressable
+            onPress={handlePurchase}
+            disabled={purchasing}
+            style={[styles.ctaBtn, purchasing && { opacity: 0.7 }]}
+            scaleDown={0.97}
+            haptic
+          >
+            <LinearGradient
+              colors={[Colors.palette.gold, Colors.palette.warning]}
+              style={StyleSheet.absoluteFill}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+            />
+            {purchasing ? (
+              <ActivityIndicator color={Colors.palette.surface} />
+            ) : (
+              <Text style={styles.ctaBtnText}>Start Free Trial</Text>
+            )}
+          </AnimatedPressable>
+
+          <View style={styles.footerLinks}>
+            <AnimatedPressable onPress={handleRestore} disabled={restoring} scaleDown={0.96}>
+              <Text style={styles.restoreText}>{restoring ? "Restoring..." : "Restore Purchase"}</Text>
+            </AnimatedPressable>
+            <Text style={styles.footerDot}>·</Text>
+            <AnimatedPressable onPress={() => router.back()} scaleDown={0.96}>
+              <Text style={styles.skipText}>Maybe later</Text>
+            </AnimatedPressable>
+          </View>
         </View>
       </View>
-    </View>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
+  gradientBg: {
+    flex: 1,
+  },
   container: {
     flex: 1,
-    backgroundColor: Colors.palette.surface,
+    backgroundColor: "transparent",
   },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 20,
-    paddingBottom: 12,
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 14,
+    paddingVertical: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.palette.glassBorder,
+    backgroundColor: `${Colors.palette.glassSurface}B6`,
   },
   closeBtn: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -315,64 +325,119 @@ const styles = StyleSheet.create({
     color: Colors.palette.textPrimary,
   },
   scrollContent: {
-    paddingHorizontal: 20,
-    gap: 20,
+    paddingHorizontal: 16,
+    gap: 22,
   },
-
-  /* Hero */
   heroSection: {
-    alignItems: "center",
-    paddingVertical: 28,
-    borderRadius: 20,
+    position: "relative",
     overflow: "hidden",
-    gap: 8,
+    alignItems: "center",
+    paddingTop: 28,
+    paddingBottom: 32,
+    paddingHorizontal: 22,
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: Colors.palette.glassBorder,
+    backgroundColor: Colors.palette.glassSurface,
+    shadowColor: Colors.palette.gold,
+    shadowOpacity: 0.2,
+    shadowOffset: { width: 0, height: 16 },
+    shadowRadius: 32,
+    elevation: 14,
   },
-  crown: { fontSize: 52 },
+  heroGlow: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: Colors.palette.gold + "0F",
+    borderRadius: 24,
+    top: -40,
+    transform: [{ scale: 1.2 }],
+    shadowColor: Colors.palette.gold,
+    shadowOpacity: 0.45,
+    shadowOffset: { width: 0, height: 0 },
+    shadowRadius: 32,
+  },
+  crownWrap: {
+    alignSelf: "center",
+    justifyContent: "center",
+    marginBottom: 10,
+    shadowColor: Colors.palette.goldGlow,
+    shadowOpacity: 0.45,
+    shadowOffset: { width: 0, height: 12 },
+    shadowRadius: 18,
+    elevation: 6,
+  },
+  limitBadge: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: Colors.palette.gold + "66",
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: Colors.palette.gold + "1F",
+  },
+  limitBadgeText: {
+    textShadowColor: "rgba(0,0,0,0.25)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 10,
+    letterSpacing: 0.5,
+    color: Colors.palette.gold,
+  },
   heroTitle: {
     fontFamily: "Inter_700Bold",
-    fontSize: 28,
-    color: "#FFD700",
-    letterSpacing: -0.5,
-    textShadowColor: "#FFD70033",
+    fontSize: 32,
+    color: Colors.palette.gold,
+    letterSpacing: -0.6,
+    textShadowColor: Colors.palette.gold + "38",
     textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 16,
+    textShadowRadius: 20,
   },
   heroSubtitle: {
+    marginTop: 8,
     fontFamily: "Inter_400Regular",
     fontSize: 15,
     color: Colors.palette.textSecondary,
     textAlign: "center",
     lineHeight: 22,
-    paddingHorizontal: 20,
   },
-
-  /* Perks */
   perksCard: {
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 18,
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 26,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
-    padding: 18,
-    gap: 16,
+    borderColor: Colors.palette.glassBorder,
+    paddingTop: 6,
+    paddingBottom: 6,
+    paddingHorizontal: 6,
+    shadowColor: Colors.palette.gold,
+    shadowOpacity: 0.12,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 20,
+    elevation: 5,
+  },
+  perkDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.palette.glassBorder,
   },
   perkRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
+    padding: 14,
   },
   perkIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: "#FFD70015",
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: Colors.palette.gold + "16",
     borderWidth: 1,
-    borderColor: "#FFD70030",
+    borderColor: Colors.palette.gold + "33",
     alignItems: "center",
     justifyContent: "center",
   },
   perkText: {
     flex: 1,
-    gap: 1,
+    gap: 2,
   },
   perkTitle: {
     fontFamily: "Inter_600SemiBold",
@@ -383,32 +448,42 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     fontSize: 12,
     color: Colors.palette.textSecondary,
+    lineHeight: 18,
   },
-
-  /* Pricing */
   pricingSection: {
     gap: 10,
   },
   pricingCard: {
+    position: "relative",
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowOffset: { width: 0, height: 12 },
+    shadowRadius: 20,
+    elevation: 8,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 16,
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 22,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
-    padding: 18,
+    borderColor: Colors.palette.glassBorder,
+    padding: 22,
     overflow: "hidden",
-    position: "relative",
   },
   pricingCardPrimary: {
-    borderColor: "#FFD70055",
+    transform: [{ scale: 1.005 }],
+    shadowColor: Colors.palette.gold,
+    shadowOpacity: 0.4,
+    shadowRadius: 28,
+    elevation: 14,
+    borderColor: Colors.palette.gold + "55",
     borderWidth: 2,
+    backgroundColor: Colors.palette.gold + "08",
   },
   saveBadge: {
     position: "absolute",
     top: 0,
     right: 0,
-    backgroundColor: "#FFD700",
+    backgroundColor: Colors.palette.gold,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderBottomLeftRadius: 10,
@@ -416,7 +491,7 @@ const styles = StyleSheet.create({
   saveBadgeText: {
     fontFamily: "Inter_700Bold",
     fontSize: 10,
-    color: "#1A1B2E",
+    color: Colors.palette.surface,
     letterSpacing: 0.5,
   },
   pricingInfo: {
@@ -450,17 +525,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.palette.textMuted,
   },
-
-  /* Social proof */
   socialProofCard: {
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 14,
-    padding: 16,
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 22,
+    padding: 22,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
-    borderLeftWidth: 3,
-    borderLeftColor: "#FFD700",
-    gap: 6,
+    borderColor: Colors.palette.glassBorder,
+    borderLeftWidth: 5,
+    borderLeftColor: Colors.palette.gold,
+    gap: 10,
+    shadowColor: Colors.palette.gold,
+    shadowOpacity: 0.08,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 14,
+    elevation: 3,
   },
   socialProofText: {
     fontFamily: "Inter_400Regular",
@@ -474,8 +552,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.palette.textMuted,
   },
-
-  /* Terms */
   termsText: {
     fontFamily: "Inter_400Regular",
     fontSize: 11,
@@ -483,37 +559,40 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 16,
     paddingHorizontal: 10,
+    paddingBottom: 2,
   },
-
-  /* Sticky footer */
   stickyFooter: {
-    paddingHorizontal: 20,
+    shadowColor: "#000",
+    shadowOpacity: 0.28,
+    shadowOffset: { width: 0, height: -10 },
+    shadowRadius: 24,
+    elevation: 10,
+    paddingHorizontal: 16,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: Colors.palette.slateBorder,
-    backgroundColor: Colors.palette.surface,
+    borderTopColor: Colors.palette.glassBorder,
+    backgroundColor: Colors.palette.surface + "B3",
     gap: 10,
     alignItems: "center",
   },
   ctaBtn: {
     width: "100%",
-    borderRadius: 16,
-    paddingVertical: 18,
+    borderRadius: 22,
+    paddingVertical: 22,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
+    shadowColor: Colors.palette.gold,
+    shadowOpacity: 0.5,
+    shadowOffset: { width: 0, height: 10 },
+    shadowRadius: 24,
+    elevation: 12,
   },
   ctaBtnText: {
     fontFamily: "Inter_700Bold",
-    fontSize: 17,
-    color: "#1A1B2E",
+    fontSize: 18,
+    color: Colors.palette.surface,
     letterSpacing: -0.2,
-  },
-  skipText: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 13,
-    color: Colors.palette.textMuted,
-    paddingVertical: 6,
   },
   footerLinks: {
     flexDirection: "row",
@@ -530,4 +609,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.palette.textMuted,
   },
+  skipText: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 13,
+    color: Colors.palette.textMuted,
+    paddingVertical: 6,
+  },
 });
+

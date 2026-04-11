@@ -5,12 +5,15 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { FeedbackScore } from "./feedbackScore";
+import type { FeedbackBreakdown } from "./feedbackBreakdown";
+import type { FeedbackItem } from "./feedbackItem";
+import type { Suggestion } from "./suggestion";
 
 export interface FeedbackResponse {
-  scores: FeedbackScore;
-  strengths: string[];
-  improvements: string[];
-  suggestedResponses: string[];
-  summary: string;
+  overall?: number;
+  breakdown?: FeedbackBreakdown;
+  feedback?: FeedbackItem[];
+  suggestions?: Suggestion[];
+  summary?: string;
+  focusTip?: string;
 }

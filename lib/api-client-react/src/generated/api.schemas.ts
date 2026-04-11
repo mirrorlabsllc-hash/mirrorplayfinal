@@ -9,6 +9,15 @@ export interface HealthStatus {
   status: string;
 }
 
+export interface ErrorResponse {
+  error: string;
+  code?: string;
+  sessionsUsed?: number;
+  sessionsLimit?: number;
+  requestedScenarioId?: string;
+  sessionScenarioId?: string;
+}
+
 export type ScenarioDifficulty =
   (typeof ScenarioDifficulty)[keyof typeof ScenarioDifficulty];
 
@@ -21,6 +30,7 @@ export const ScenarioDifficulty = {
 export interface Scenario {
   id: string;
   name: string;
+  slug: string;
   category: string;
   difficulty: ScenarioDifficulty;
   description: string;
@@ -46,6 +56,51 @@ export interface ChatMessage {
 export interface ChatRequestBody {
   scenarioId: string;
   messages: ChatMessage[];
+  sessionId?: string;
+  idempotencyKey?: string;
+}
+
+export type ChatSseEventMetaDisabledReason =
+  | (typeof ChatSseEventMetaDisabledReason)[keyof typeof ChatSseEventMetaDisabledReason]
+  | null;
+
+export const ChatSseEventMetaDisabledReason = {
+  premium_required: "premium_required",
+  free_meta_limit_reached: "free_meta_limit_reached",
+} as const;
+
+export interface ConversationState {
+  trust?: number;
+  defensiveness?: number;
+  openness?: number;
+  frustration?: number;
+  respect?: number;
+  patience?: number;
+  relationshipTrend?: number;
+  [key: string]: unknown;
+}
+
+export type TopicStoreItem = { [key: string]: unknown };
+
+export type TopicStore = TopicStoreItem[];
+
+export interface ChatMeta {
+  [key: string]: unknown;
+}
+
+export interface ChatMetaPreview {
+  [key: string]: unknown;
+}
+
+export interface ChatSseEvent {
+  sessionId: string;
+  response?: string;
+  updatedState?: ConversationState;
+  updatedTopics?: TopicStore;
+  meta?: ChatMeta;
+  metaEnabled?: boolean;
+  metaDisabledReason?: ChatSseEventMetaDisabledReason;
+  metaPreview?: ChatMetaPreview;
 }
 
 export interface FeedbackRequestBody {
@@ -53,32 +108,207 @@ export interface FeedbackRequestBody {
   messages: ChatMessage[];
 }
 
-export interface FeedbackScore {
-  empathy: number;
+export interface FeedbackBreakdown {
   clarity: number;
-  defensiveness: number;
+  emotionalControl: number;
+  assertiveness: number;
+  empathy: number;
   effectiveness: number;
 }
 
+export type FeedbackItemType =
+  (typeof FeedbackItemType)[keyof typeof FeedbackItemType];
+
+export const FeedbackItemType = {
+  positive: "positive",
+  improvement: "improvement",
+} as const;
+
+export interface FeedbackItem {
+  type: FeedbackItemType;
+  message: string;
+}
+
+export interface Suggestion {
+  original: string;
+  improved: string;
+}
+
 export interface FeedbackResponse {
-  scores: FeedbackScore;
-  strengths: string[];
-  improvements: string[];
-  suggestedResponses: string[];
-  summary: string;
+  overall?: number;
+  breakdown?: FeedbackBreakdown;
+  feedback?: FeedbackItem[];
+  suggestions?: Suggestion[];
+  summary?: string;
+  focusTip?: string;
 }
 
 export interface SaveSessionBody {
   scenarioId: string;
   messages: ChatMessage[];
   feedback: FeedbackResponse;
+  sessionId?: string;
 }
 
-export interface Session {
+export type CompletedSessionRewards = { [key: string]: unknown };
+
+export interface CompletedSession {
   id: string;
   scenarioId: string;
-  scenarioName: string;
-  messages: ChatMessage[];
+  history: ChatMessage[];
   feedback: FeedbackResponse;
+  rewards: CompletedSessionRewards;
   createdAt: string;
+  completedAt: string;
 }
+
+export type SessionStatus = (typeof SessionStatus)[keyof typeof SessionStatus];
+
+export const SessionStatus = {
+  active: "active",
+  completed: "completed",
+  abandoned: "abandoned",
+} as const;
+
+export interface Session {
+  id?: string;
+  scenarioId?: string;
+  status?: SessionStatus;
+  emotionalState?: ConversationState;
+  topics?: TopicStore;
+  history?: ChatMessage[];
+  lastMeta?: ChatMeta;
+  createdAt?: string;
+  updatedAt?: string;
+  completedAt?: string | null;
+}
+
+export type SessionListItemStatus =
+  (typeof SessionListItemStatus)[keyof typeof SessionListItemStatus];
+
+export const SessionListItemStatus = {
+  active: "active",
+  completed: "completed",
+  abandoned: "abandoned",
+} as const;
+
+export type SessionListItemLastMeta = { [key: string]: unknown };
+
+export interface SessionListItem {
+  id: string;
+  scenarioId: string;
+  scenario_name: string;
+  status: SessionListItemStatus;
+  last_meta?: SessionListItemLastMeta;
+  created_at?: string;
+  completed_at?: string | null;
+  last_message_preview?: string | null;
+}
+
+export interface DailyLimit {
+  sessionsUsed: number;
+  sessionsLimit?: number;
+  isPremium: boolean;
+}
+
+export type DailyLimitError = ErrorResponse & {
+  sessionsUsed: number;
+  sessionsLimit: number;
+};
+
+export interface ProfileAchievement {
+  id: string;
+  title: string;
+  description: string;
+  target: number;
+  rewardXp: number;
+  earned: boolean;
+}
+
+export interface Profile {
+  xp: number;
+  level: number;
+  currentLevelXp: number;
+  nextLevelXp: number;
+  currentStreak: number;
+  longestStreak: number;
+  totalSessions: number;
+  subscriptionTier: string;
+  dailySessionsUsed: number;
+  dailySessionsLimit?: number | null;
+  isPremium: boolean;
+  onboardingCompletedAt?: string | null;
+  shouldRepromptOnboarding: boolean;
+  breakdownArea: string;
+  focusArea: string;
+  intensity: string;
+  note?: string | null;
+  achievements: ProfileAchievement[];
+}
+
+export interface ProfilePreferences {
+  onboardingCompletedAt?: string | null;
+  shouldRepromptOnboarding: boolean;
+  breakdownArea: string;
+  focusArea: string;
+  intensity: string;
+  note?: string | null;
+}
+
+export type NextChallengeResponseSuggestion = {
+  id: string;
+  slug: string;
+  title: string;
+  name?: string;
+  category: string;
+  difficulty: string;
+  description: string;
+};
+
+export interface NextChallengeResponse {
+  suggestion?: NextChallengeResponseSuggestion;
+  isHarder: boolean;
+}
+
+export interface Stats {
+  sessionsCompleted?: number;
+  averageClarity?: number;
+  averageEmotionalControl?: number;
+  averageAssertiveness?: number;
+  averageEmpathy?: number;
+  averageEffectiveness?: number;
+  lastBreakdown?: FeedbackBreakdown;
+  previousBreakdown?: FeedbackBreakdown;
+}
+
+export type UpgradeBodyTier =
+  (typeof UpgradeBodyTier)[keyof typeof UpgradeBodyTier];
+
+export const UpgradeBodyTier = {
+  pro_monthly: "pro_monthly",
+  pro_yearly: "pro_yearly",
+} as const;
+
+export interface UpgradeBody {
+  tier: UpgradeBodyTier;
+  receiptToken?: string;
+  platform?: string;
+}
+
+export interface UpgradeResponse {
+  success: boolean;
+  tier: string;
+}
+
+export interface RestoreResponse {
+  success: boolean;
+}
+
+/**
+ * Not authenticated
+ */
+export type UnauthorizedErrorResponse = ErrorResponse;
+
+export type GetNextChallengeParams = {
+  completedScenarioId?: string;
+};

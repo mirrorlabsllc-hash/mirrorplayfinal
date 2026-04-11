@@ -8,6 +8,7 @@ import {
   Flame,
   Heart,
   Home,
+  Lock,
   Search,
   Sparkles,
   Target,
@@ -66,7 +67,7 @@ function getCategoryConfig(category: string) {
   return CATEGORY_CONFIG[category.toLowerCase()] ?? CATEGORY_CONFIG.default;
 }
 
-function ScenarioCard({ scenario, index }: { scenario: Scenario; index: number }) {
+function ScenarioCard({ scenario, index, isPremium }: { scenario: Scenario; index: number; isPremium: boolean }) {
   const navigate = useNavigate();
   const cat = getCategoryConfig(scenario.category);
   const diff = DIFFICULTY_CONFIG[scenario.difficulty] ?? DIFFICULTY_CONFIG.medium;
@@ -109,6 +110,20 @@ function ScenarioCard({ scenario, index }: { scenario: Scenario; index: number }
       <p className="relative text-sm text-muted-foreground leading-relaxed line-clamp-2 mb-4">
         {scenario.description}
       </p>
+
+      {!isPremium && scenario.difficulty !== "easy" && (
+        <div
+          className="relative mb-3 inline-flex items-center gap-1.5 self-start rounded-full px-2.5 py-1 text-[11px] font-medium"
+          style={{
+            background: "linear-gradient(135deg, rgba(212,201,168,0.10), rgba(176,168,160,0.06))",
+            border: "1px solid rgba(212,201,168,0.16)",
+            color: "#d4c9a8",
+          }}
+        >
+          <Lock className="h-3 w-3" />
+          Includes advanced insight tracking
+        </div>
+      )}
 
       <div className="relative mt-auto flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -302,7 +317,7 @@ export default function ScenariosPage() {
       {filtered.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((scenario, index) => (
-            <ScenarioCard key={scenario.id} scenario={scenario} index={index} />
+            <ScenarioCard key={scenario.id} scenario={scenario} index={index} isPremium={profile?.isPremium ?? false} />
           ))}
         </div>
       )}

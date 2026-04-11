@@ -11,9 +11,15 @@ import LoginPage from "@/pages/LoginPage";
 import ScenariosPage from "@/pages/ScenariosPage";
 import ChatPage from "@/pages/ChatPage";
 import FeedbackPage from "@/pages/FeedbackPage";
+import PaywallPage from "@/pages/PaywallPage";
 import WelcomePage from "@/pages/WelcomePage";
+import DashboardPage from "@/pages/DashboardPage";
+import ExperimentDashboard from "@/pages/dashboard/ExperimentDashboard";
 import "@/lib/auth-fetch";
+import { initAnalytics } from "@/lib/analytics";
 import "@/index.css";
+
+initAnalytics();
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,6 +39,7 @@ createRoot(document.getElementById("root")!).render(
             <OnboardingProvider>
               <Routes>
                 <Route path="/login" element={<LoginPage />} />
+                <Route path="/pricing" element={<PaywallPage />} />
                 <Route
                   path="/welcome"
                   element={
@@ -65,6 +72,26 @@ createRoot(document.getElementById("root")!).render(
                     <ProtectedRoute>
                       <AppLayout>
                         <FeedbackPage />
+                      </AppLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/dashboard"
+                  element={
+                    <ProtectedRoute>
+                      <AppLayout>
+                        <DashboardPage />
+                      </AppLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/experiments"
+                  element={
+                    <ProtectedRoute>
+                      <AppLayout>
+                        <ExperimentDashboard />
                       </AppLayout>
                     </ProtectedRoute>
                   }

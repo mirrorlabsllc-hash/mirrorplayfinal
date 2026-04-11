@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+﻿import React, { useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing,
@@ -39,7 +39,7 @@ export default function StreakBadge({ streak, compact }: Props) {
   if (streak < 1) {
     return (
       <View style={[styles.container, compact && styles.containerCompact]}>
-        <Text style={styles.flame}>🔥</Text>
+        <Text style={styles.flame}>{`\u{1F525}`}</Text>
         <Text style={[styles.count, styles.countDead]}>0</Text>
       </View>
     );
@@ -50,7 +50,7 @@ export default function StreakBadge({ streak, compact }: Props) {
   return (
     <View style={[styles.container, compact && styles.containerCompact]}>
       <Animated.View style={[styles.glow, glowStyle]} />
-      <Text style={{ fontSize: flameSize }}>🔥</Text>
+      <Text style={{ fontSize: flameSize }}>{`\u{1F525}`}</Text>
       <Text style={[styles.count, compact && styles.countCompact]}>{streak}</Text>
       {!compact && streak >= 7 && (
         <Text style={styles.label}>day streak</Text>
@@ -64,12 +64,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#FF6B0015",
+    backgroundColor: Colors.palette.glassSurface,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#FF6B0033",
+    borderColor: Colors.palette.glassBorder,
     position: "relative",
     overflow: "hidden",
   },
@@ -80,16 +80,17 @@ const styles = StyleSheet.create({
   },
   glow: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "#FF6B0020",
+    backgroundColor: "rgba(255, 107, 0, 0.16)",
     borderRadius: 16,
   },
   flame: {
     fontSize: 16,
+    color: Colors.palette.warning,
   },
   count: {
     fontFamily: "Inter_700Bold",
     fontSize: 16,
-    color: "#FF8C42",
+    color: Colors.palette.warning,
   },
   countCompact: {
     fontSize: 13,
@@ -100,7 +101,7 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: "Inter_500Medium",
     fontSize: 11,
-    color: "#FF8C42",
+    color: Colors.palette.warning,
     opacity: 0.8,
     marginLeft: 2,
   },

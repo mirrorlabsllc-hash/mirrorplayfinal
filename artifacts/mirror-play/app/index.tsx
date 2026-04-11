@@ -4,17 +4,17 @@ import {
   FlatList,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
+import Animated, { FadeInDown, FadeInUp, ZoomIn } from "react-native-reanimated";
 import AnimatedCounter from "@/components/AnimatedCounter";
 import XpBar from "@/components/XpBar";
 import StreakBadge from "@/components/StreakBadge";
 import DailyLimitBar from "@/components/DailyLimitBar";
+import SocialFeedCard from "@/components/SocialFeedCard";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
@@ -29,13 +29,75 @@ import { getApiUrl } from "@/lib/query-client";
 import { authHeaders } from "@/lib/supabase";
 import { fallbackScenarioCatalog } from "@/lib/scenario-catalog";
 import { loadScenarios } from "@/lib/scenarios";
-import type { Scenario, UserStats, GamificationProfile } from "@/lib/types";
+import type { Scenario, UserStats, GamificationProfile, ScoreBreakdown } from "@/lib/types";
 import {
   ONBOARDING_COMPLETE_KEY,
   consumeSkippedOnboardingAllowance,
 } from "./onboarding";
 
 const CATEGORIES = ["All", "Career", "Personal", "Family", "Relationships"];
+const SOCIAL_PEEK = [
+  {
+    id: "social-1",
+    kind: "highlight" as const,
+    author: "Maya - Just now",
+    title: "Great pause timing before escalation",
+    body: "A calm pause gave the conversation room and kept it from spiraling.",
+    score: 88,
+    category: "Personal",
+    reaction: "I asked one clarifying question before responding.",
+    scenarioId: "difficult-parent",
+  },
+  {
+    id: "social-2",
+    kind: "praise" as const,
+    author: "Iris - 15m ago",
+    title: "Clear boundary call at work",
+    body: "Named expectations directly and invited options for both of you.",
+    score: 91,
+    category: "Career",
+    reaction: "I stayed specific and respectful under pressure.",
+    scenarioId: "salary-negotiation",
+  },
+  {
+    id: "social-3",
+    kind: "reaction" as const,
+    author: "Theo - 33m ago",
+    title: "From defensive to collaborative in 30 sec",
+    body: "Short reflection plus a direct ask transformed the tone.",
+    score: 84,
+    category: "Relationships",
+    reaction: "I acknowledged the feeling before problem-solving.",
+    scenarioId: "expressing-hurt",
+  },
+];
+
+const QUICK_NAV_CARDS = [
+  {
+    id: "community-link",
+    title: "Join the social feed",
+    subtitle: "See how others practice pressure situations",
+    button: "Go to Community",
+    route: "/community" as const,
+    icon: "users" as const,
+  },
+  {
+    id: "history-link",
+    title: "Continue your growth loop",
+    subtitle: "Review what improved and what still needs work",
+    button: "Open History",
+    route: "/history" as const,
+    icon: "clock" as const,
+  },
+  {
+    id: "profile-link",
+    title: "Track your profile",
+    subtitle: "See score trends and unlock status",
+    button: "Open Profile",
+    route: "/profile" as const,
+    icon: "user" as const,
+  },
+];
 
 const DIFFICULTY_ORDER: Record<string, number> = { easy: 0, medium: 1, hard: 2 };
 
@@ -346,17 +408,36 @@ export default function ScenariosScreen() {
     scenarios,
     totalSessionsCount
   );
+  const socialPreview = SOCIAL_PEEK;
+  const socialBoosters = QUICK_NAV_CARDS;
 
   if (!onboardingChecked) return null;
 
   return (
+    <LinearGradient
+      colors={[Colors.palette.cosmicDepth, Colors.palette.surface, Colors.palette.cosmicSurface]}
+      style={styles.gradientBg}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+    >
     <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.headerRow}>
-        <View>
+        <View style={styles.headerBrand}>
           <Text style={styles.appName}>Mirror Play</Text>
-          <Text style={styles.subtitle}>Practice real conversations</Text>
+          <View style={styles.appNameAccent} />
+          <Text style={styles.subtitle}>Practice with social momentum</Text>
         </View>
         <View style={styles.headerBtns}>
+          <AnimatedPressable
+            onPress={() => {
+              Haptics.selectionAsync();
+              router.replace("/");
+            }}
+            style={styles.historyBtn}
+            scaleDown={0.9}
+          >
+            <Feather name="home" size={20} color={Colors.palette.textSecondary} />
+          </AnimatedPressable>
           <AnimatedPressable
             onPress={() => {
               Haptics.selectionAsync();
@@ -370,6 +451,16 @@ export default function ScenariosScreen() {
           <AnimatedPressable
             onPress={() => {
               Haptics.selectionAsync();
+              router.push("/community");
+            }}
+            style={styles.historyBtn}
+            scaleDown={0.9}
+          >
+            <Feather name="users" size={20} color={Colors.palette.textSecondary} />
+          </AnimatedPressable>
+          <AnimatedPressable
+            onPress={() => {
+              Haptics.selectionAsync();
               router.push("/profile");
             }}
             style={styles.historyBtn}
@@ -378,6 +469,70 @@ export default function ScenariosScreen() {
             <Feather name="user" size={20} color={Colors.palette.textSecondary} />
           </AnimatedPressable>
         </View>
+      </View>
+
+      <Animated.View entering={FadeInUp.delay(50).duration(450).springify().damping(14).stiffness(100)}>
+        <LinearGradient
+          colors={[Colors.palette.glassSurface, Colors.palette.glassSurfaceHover]}
+          style={styles.heroCard}
+        >
+          <View style={styles.heroTextWrap}>
+            <Text style={styles.heroEyebrow}>Social feed preview</Text>
+            <Text style={styles.heroTitle}>Practice the scenario. Share the momentum.</Text>
+            <Text style={styles.heroSubcopy}>
+              Tap a scenario, post challenge reflections, and jump into follow-up drills.
+            </Text>
+          </View>
+          <View style={styles.heroActions}>
+            {gamificationProfile ? (
+              <View style={styles.heroStatPill}>
+                <Text style={styles.heroStatLabel}>Streak</Text>
+                <Text style={styles.heroStatValue}>{gamificationProfile.currentStreak}</Text>
+              </View>
+            ) : null}
+            <AnimatedPressable
+              onPress={() => router.push("/community")}
+              style={styles.heroCommunityBtn}
+              scaleDown={0.96}
+            >
+              <Feather name="users" size={15} color={Colors.palette.textPrimary} />
+              <Text style={styles.heroCommunityText}>Open Community</Text>
+            </AnimatedPressable>
+          </View>
+        </LinearGradient>
+      </Animated.View>
+
+      <View style={styles.quickNavRow}>
+        {socialBoosters.map((item, i) => (
+          <Animated.View key={item.id} entering={FadeInUp.delay(120 + i * 70).duration(350).springify().damping(16)}>
+          <AnimatedPressable
+            onPress={() => {
+              Haptics.selectionAsync();
+              if (item.route === "/community") {
+                router.push("/community");
+              } else {
+                router.push(item.route);
+              }
+            }}
+            style={styles.quickNavCard}
+            scaleDown={0.97}
+            haptic
+          >
+            <View style={styles.quickNavIconWrap}>
+              <Feather name={item.icon} size={15} color={Colors.palette.indigo} />
+            </View>
+            <View style={styles.quickNavTextWrap}>
+              <Text style={styles.quickNavTitle} numberOfLines={2}>
+                {item.title}
+              </Text>
+              <Text style={styles.quickNavSub} numberOfLines={2}>
+                {item.subtitle}
+              </Text>
+            </View>
+            <Text style={styles.quickNavBtn}>{item.button}</Text>
+          </AnimatedPressable>
+          </Animated.View>
+        ))}
       </View>
 
       <ScrollView
@@ -410,9 +565,14 @@ export default function ScenariosScreen() {
         <View style={styles.centered}>
           <Feather name="alert-circle" size={40} color={Colors.palette.danger} />
           <Text style={styles.errorText}>{error}</Text>
-          <Pressable onPress={() => fetchScenarios()} style={styles.retryBtn}>
+          <AnimatedPressable
+            onPress={() => fetchScenarios()}
+            style={styles.retryBtn}
+            haptic
+            scaleDown={0.94}
+          >
             <Text style={styles.retryText}>Try Again</Text>
-          </Pressable>
+          </AnimatedPressable>
         </View>
       ) : (
         <FlatList
@@ -421,6 +581,39 @@ export default function ScenariosScreen() {
           contentContainerStyle={[styles.listContent, { paddingBottom: bottomPad + 20 }]}
           ListHeaderComponent={
             <>
+              <View style={styles.socialHeader}>
+                <Text style={styles.socialHeaderTitle}>Community pulse</Text>
+                <Text style={styles.socialHeaderSub}>Quick wins from recent scenario practice.</Text>
+              </View>
+              <View style={styles.socialCarousel}>
+                {socialPreview.map((card, i) => (
+                  <Animated.View
+                    key={card.id}
+                    entering={FadeInDown.delay(i * 60).duration(280).springify().damping(18)}
+                  >
+                    <SocialFeedCard
+                      kind={card.kind}
+                      author={card.author}
+                      title={card.title}
+                      body={card.body}
+                      score={card.score}
+                      category={card.category}
+                      reaction={card.reaction}
+                      onPress={
+                        card.scenarioId
+                          ? () => {
+                              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                              router.push({
+                                pathname: "/session/[scenarioId]",
+                                params: { scenarioId: card.scenarioId },
+                              });
+                            }
+                          : undefined
+                      }
+                    />
+                  </Animated.View>
+                ))}
+              </View>
               {gamificationProfile && (
                 <View style={styles.gamificationRow}>
                   <View style={styles.gamificationTopRow}>
@@ -516,6 +709,7 @@ export default function ScenariosScreen() {
         />
       )}
     </View>
+    </LinearGradient>
   );
 }
 
@@ -615,8 +809,13 @@ function LockedScenarioModal({
 
   return (
     <Modal transparent animationType="fade" visible onRequestClose={onClose}>
-      <Pressable style={styles.modalBackdrop} onPress={onClose}>
-        <Pressable style={styles.modalSheet} onPress={() => {}}>
+        <AnimatedPressable
+          style={styles.modalBackdrop}
+          onPress={onClose}
+          haptic
+          scaleDown={0.99}
+        >
+        <AnimatedPressable style={styles.modalSheet} onPress={() => {}} scaleDown={1} accessibilityLabel="Close lock details">
           <View style={styles.modalHandle} />
 
           <View style={styles.modalDiffRow}>
@@ -642,15 +841,15 @@ function LockedScenarioModal({
           <View style={styles.modalHintBox}>
             <Feather name="zap" size={14} color={Colors.palette.warning} />
             <Text style={styles.modalHintText}>
-              {hint ? `You're close — ${hint}` : "Keep practicing to unlock this skill"}
+              {hint ? `You're close - ${hint}` : "Keep practicing to unlock this skill"}
             </Text>
           </View>
 
-          <Pressable onPress={onClose} style={styles.modalCloseBtn}>
+          <AnimatedPressable onPress={onClose} style={styles.modalCloseBtn} scaleDown={0.96}>
             <Text style={styles.modalCloseBtnText}>Got it</Text>
-          </Pressable>
-        </Pressable>
-      </Pressable>
+          </AnimatedPressable>
+        </AnimatedPressable>
+      </AnimatedPressable>
     </Modal>
   );
 }
@@ -672,13 +871,22 @@ function CategoryPill({
           {
             backgroundColor: active ? Colors.palette.indigo : Colors.palette.slateCard,
             borderColor: active ? Colors.palette.indigo : Colors.palette.slateBorder,
+            ...(active
+              ? {
+                  shadowColor: Colors.palette.indigo,
+                  shadowOpacity: 0.4,
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowRadius: 8,
+                  elevation: 3,
+                }
+              : {}),
           },
         ]}
       >
         <Text
           style={[
             styles.categoryPillText,
-            { color: active ? "#FFFFFF" : Colors.palette.textSecondary },
+            { color: active ? Colors.palette.textPrimary : Colors.palette.textSecondary },
           ]}
         >
           {label}
@@ -774,7 +982,7 @@ function StatRow({
               ]}
             >
               {delta > 0 ? "+" : ""}
-              {delta.toFixed(1)}
+              {(typeof delta === "number" ? delta : 0).toFixed(1)}
             </Text>
           )}
           <AnimatedCounter
@@ -792,37 +1000,44 @@ function StatRow({
 }
 
 function StatsCard({ stats }: { stats: UserStats }) {
-  const hasPrev = stats.previousBreakdown !== null && stats.lastBreakdown !== null;
+  const hasPrev = !!stats.previousBreakdown && !!stats.lastBreakdown;
+  const safeDelta = (key: keyof ScoreBreakdown): number | null => {
+    if (!hasPrev) return null;
+    const last = stats.lastBreakdown![key];
+    const prev = stats.previousBreakdown![key];
+    if (typeof last !== 'number' || typeof prev !== 'number') return null;
+    return last - prev;
+  };
   const scores = [
     {
       label: "Clarity",
-      value: stats.averageClarity,
-      delta: hasPrev ? stats.lastBreakdown!.clarity - stats.previousBreakdown!.clarity : null,
+      value: stats.averageClarity ?? 0,
+      delta: safeDelta("clarity"),
       color: Colors.palette.success,
     },
     {
       label: "Emotional Control",
-      value: stats.averageEmotionalControl,
-      delta: hasPrev ? stats.lastBreakdown!.emotionalControl - stats.previousBreakdown!.emotionalControl : null,
+      value: stats.averageEmotionalControl ?? 0,
+      delta: safeDelta("emotionalControl"),
       color: Colors.palette.warning,
     },
     {
       label: "Assertiveness",
-      value: stats.averageAssertiveness,
-      delta: hasPrev ? stats.lastBreakdown!.assertiveness - stats.previousBreakdown!.assertiveness : null,
+      value: stats.averageAssertiveness ?? 0,
+      delta: safeDelta("assertiveness"),
       color: Colors.palette.indigo,
     },
     {
       label: "Empathy",
-      value: stats.averageEmpathy,
-      delta: hasPrev ? stats.lastBreakdown!.empathy - stats.previousBreakdown!.empathy : null,
+      value: stats.averageEmpathy ?? 0,
+      delta: safeDelta("empathy"),
       color: Colors.palette.indigoLight,
     },
     {
       label: "Effectiveness",
-      value: stats.averageEffectiveness,
-      delta: hasPrev ? stats.lastBreakdown!.effectiveness - stats.previousBreakdown!.effectiveness : null,
-      color: "#E06CFF",
+      value: stats.averageEffectiveness ?? 0,
+      delta: safeDelta("effectiveness"),
+      color: Colors.palette.lavender,
     },
   ];
 
@@ -875,9 +1090,12 @@ function GradientBorder({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  gradientBg: {
+    flex: 1,
+  },
   container: {
     flex: 1,
-    backgroundColor: Colors.palette.surface,
+    backgroundColor: "transparent",
   },
   headerRow: {
     flexDirection: "row",
@@ -885,6 +1103,155 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     paddingHorizontal: 20,
     paddingBottom: 16,
+    paddingTop: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.palette.glassBorder,
+    backgroundColor: Colors.palette.glassSurface + "80",
+  },
+  headerBrand: {
+    flex: 1,
+  },
+  heroCard: {
+    marginHorizontal: 20,
+    marginBottom: 14,
+    borderRadius: 26,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: Colors.palette.glassBorderStrong,
+    backgroundColor: Colors.palette.glassSurface,
+    gap: 16,
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.3,
+    shadowOffset: { width: 0, height: 12 },
+    shadowRadius: 36,
+    elevation: 10,
+    overflow: "hidden",
+  },
+  heroTextWrap: {
+    gap: 6,
+  },
+  heroEyebrow: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 11,
+    letterSpacing: 0.3,
+    color: Colors.palette.indigo,
+  },
+  heroTitle: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 24,
+    lineHeight: 30,
+    letterSpacing: -0.4,
+    color: Colors.palette.textPrimary,
+  },
+  heroSubcopy: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.palette.textSecondary,
+  },
+  heroActions: {
+    marginTop: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  heroStatPill: {
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: Colors.palette.glassBorder,
+    backgroundColor: Colors.palette.glassSurface,
+    flex: 1,
+    maxWidth: 140,
+    gap: 2,
+  },
+  heroStatLabel: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 10.5,
+    color: Colors.palette.textMuted,
+  },
+  heroStatValue: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 22,
+    color: Colors.palette.textPrimary,
+    lineHeight: 22,
+  },
+  heroCommunityBtn: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.palette.glassBorder,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: Colors.palette.indigo + "22",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flex: 1,
+  },
+  heroCommunityText: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 13,
+    color: Colors.palette.textPrimary,
+  },
+  quickNavRow: {
+    paddingHorizontal: 20,
+    gap: 10,
+    marginBottom: 12,
+  },
+  quickNavCard: {
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Colors.palette.glassBorder,
+    padding: 14,
+    gap: 8,
+  },
+  quickNavIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Colors.palette.indigo + "20",
+  },
+  quickNavTextWrap: {
+    gap: 2,
+  },
+  quickNavTitle: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 13,
+    color: Colors.palette.textPrimary,
+  },
+  quickNavSub: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 12,
+    color: Colors.palette.textSecondary,
+    lineHeight: 16,
+  },
+  quickNavBtn: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 11.5,
+    color: Colors.palette.indigo,
+  },
+  socialHeader: {
+    marginBottom: 8,
+    gap: 2,
+  },
+  socialHeaderTitle: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 16,
+    color: Colors.palette.textPrimary,
+  },
+  socialHeaderSub: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 12,
+    color: Colors.palette.textSecondary,
+  },
+  socialCarousel: {
+    flexDirection: "row",
+    gap: 10,
+    marginBottom: 16,
   },
   headerBtns: {
     flexDirection: "row",
@@ -892,9 +1259,23 @@ const styles = StyleSheet.create({
   },
   appName: {
     fontFamily: "Inter_700Bold",
-    fontSize: 28,
+    fontSize: 34,
     color: Colors.palette.textPrimary,
-    letterSpacing: -0.5,
+    letterSpacing: -1,
+  },
+  appNameAccent: {
+    height: 3,
+    width: 48,
+    borderRadius: 2,
+    backgroundColor: Colors.palette.indigo,
+    marginTop: 4,
+    marginBottom: 2,
+    opacity: 0.8,
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.6,
+    shadowOffset: { width: 0, height: 0 },
+    shadowRadius: 8,
+    elevation: 2,
   },
   subtitle: {
     fontFamily: "Inter_400Regular",
@@ -906,9 +1287,9 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -927,9 +1308,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 20,
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
   },
   categoryPillText: {
     fontFamily: "Inter_500Medium",
@@ -940,13 +1321,19 @@ const styles = StyleSheet.create({
     paddingTop: 4,
   },
   gamificationRow: {
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 22,
+    padding: 20,
+    marginHorizontal: 2,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
-    gap: 14,
+    borderColor: Colors.palette.glassBorderStrong,
+    gap: 16,
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.2,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 24,
+    elevation: 6,
   },
   gamificationTopRow: {
     flexDirection: "row",
@@ -966,11 +1353,11 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   skeletonCard: {
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderRadius: 16,
     padding: 18,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
     gap: 12,
   },
   skeletonHeader: {
@@ -1019,22 +1406,33 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     backgroundColor: Colors.palette.indigo,
     borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.palette.indigo + "66",
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.35,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 12,
     marginTop: 4,
   },
   retryText: {
     fontFamily: "Inter_600SemiBold",
     fontSize: 14,
-    color: "#FFFFFF",
+    color: Colors.palette.textPrimary,
   },
   statsCard: {
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 20,
+    padding: 20,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
-    gap: 12,
+    borderColor: Colors.palette.glassBorder,
+    gap: 14,
     overflow: "hidden",
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 16,
+    elevation: 4,
   },
   statsHeader: {
     flexDirection: "row",
@@ -1094,31 +1492,31 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   statBarBg: {
-    height: 6,
-    borderRadius: 3,
+    height: 12,
+    borderRadius: 6,
     backgroundColor: Colors.palette.slateBorder,
     overflow: "hidden",
   },
   statBarFill: {
-    height: 6,
-    borderRadius: 3,
+    height: 12,
+    borderRadius: 6,
   },
   progressContainer: {
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderRadius: 14,
     padding: 14,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
     gap: 8,
   },
   focusSection: {
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderRadius: 16,
     padding: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
     gap: 12,
   },
   focusSectionHeader: {
@@ -1150,7 +1548,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: Colors.palette.surface,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
   },
   focusChipLabel: {
     fontFamily: "Inter_600SemiBold",
@@ -1184,30 +1582,34 @@ const styles = StyleSheet.create({
     color: Colors.palette.indigo,
   },
   progressBarBg: {
-    height: 6,
-    borderRadius: 3,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: Colors.palette.slateBorder,
     overflow: "hidden",
   },
   progressBarFill: {
-    height: 6,
-    borderRadius: 3,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: Colors.palette.indigo,
   },
   unlockBanner: {
     position: "absolute",
     left: 20,
     right: 20,
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 14,
+    backgroundColor: Colors.palette.glassSurfaceStrong,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: Colors.palette.success + "55",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     elevation: 10,
+    shadowColor: Colors.palette.success,
+    shadowOpacity: 0.3,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 16,
   },
   unlockBannerText: {
     fontFamily: "Inter_600SemiBold",
@@ -1221,12 +1623,14 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   modalSheet: {
-    backgroundColor: Colors.palette.slateCard,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 24,
-    paddingBottom: 40,
-    gap: 14,
+    backgroundColor: Colors.palette.glassSurface,
+    borderTopWidth: 1,
+    borderTopColor: Colors.palette.glassBorderStrong,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 26,
+    paddingBottom: 44,
+    gap: 16,
   },
   modalHandle: {
     width: 40,
@@ -1308,14 +1712,19 @@ const styles = StyleSheet.create({
   },
   modalCloseBtn: {
     backgroundColor: Colors.palette.indigo,
-    borderRadius: 14,
-    paddingVertical: 14,
+    borderRadius: 18,
+    paddingVertical: 16,
     alignItems: "center",
     marginTop: 4,
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.45,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 20,
+    elevation: 8,
   },
   modalCloseBtnText: {
     fontFamily: "Inter_600SemiBold",
     fontSize: 15,
-    color: "#FFFFFF",
+    color: Colors.palette.textPrimary,
   },
 });

@@ -61,7 +61,7 @@ export default function XpBar({ level, currentXp, nextLevelXp, compact }: Props)
     <View style={styles.container}>
       <View style={styles.headerRow}>
         <View style={styles.levelBadge}>
-          <Feather name="star" size={12} color="#FFD700" />
+          <Feather name="star" size={12} color={Colors.palette.gold} />
           <Text style={styles.levelText}>Level {level}</Text>
         </View>
         <Text style={styles.xpText}>
@@ -95,17 +95,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: "#FFD70022",
+    backgroundColor: Colors.palette.gold + "22",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#FFD70044",
+    borderColor: Colors.palette.gold + "44",
   },
   levelText: {
     fontFamily: "Inter_700Bold",
     fontSize: 13,
-    color: "#FFD700",
+    color: Colors.palette.gold,
   },
   xpText: {
     fontFamily: "Inter_500Medium",
@@ -115,7 +115,9 @@ const styles = StyleSheet.create({
   barBg: {
     height: 8,
     borderRadius: 4,
-    backgroundColor: Colors.palette.slateBorder,
+    backgroundColor: "rgba(255,255,255,0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
     overflow: "hidden",
   },
   barFill: {
@@ -134,22 +136,24 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "#FFD70022",
+    backgroundColor: Colors.palette.gold + "22",
     borderWidth: 1,
-    borderColor: "#FFD70055",
+    borderColor: Colors.palette.gold + "55",
     alignItems: "center",
     justifyContent: "center",
   },
   levelTextSmall: {
     fontFamily: "Inter_700Bold",
     fontSize: 11,
-    color: "#FFD700",
+    color: Colors.palette.gold,
   },
   compactBarBg: {
     flex: 1,
     height: 6,
     borderRadius: 3,
-    backgroundColor: Colors.palette.slateBorder,
+    backgroundColor: "rgba(255,255,255,0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
     overflow: "hidden",
   },
   compactBarFill: {

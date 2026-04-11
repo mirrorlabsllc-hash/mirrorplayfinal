@@ -34,6 +34,20 @@ export interface TurnMeta {
   time: number;
   state?: Partial<ConversationStateSnapshot>;
   topics?: unknown[];
+  metaEnabled?: boolean;
+  metaDisabledReason?: MetaDisabledReason;
+  metaPreview?: LiveMetaPreview | null;
+}
+
+export interface LiveMetaPreview {
+  toneBand: string;
+  topicCount: number;
+  sampleInsight: string;
+  scoreBucket: "calm" | "steady" | "tense" | "volatile";
+  relationshipTrend?: number;
+  trustHint?: number;
+  topicSample?: unknown[];
+  stateTrend?: number;
 }
 
 export interface ScoreBreakdown {
@@ -61,6 +75,11 @@ export interface FeedbackResponse {
   suggestions: Suggestion[];
   summary: string;
 }
+
+export type MetaDisabledReason =
+  | "premium_required"
+  | "free_meta_limit_reached"
+  | null;
 
 /** @deprecated Use ScoreBreakdown instead */
 export interface FeedbackScore {

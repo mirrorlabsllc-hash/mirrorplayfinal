@@ -10,6 +10,7 @@ import {
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import AnimatedPressable from "@/components/AnimatedPressable";
@@ -64,6 +65,12 @@ export default function HistoryScreen() {
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   return (
+    <LinearGradient
+      colors={[Colors.palette.cosmicDepth, Colors.palette.surface, Colors.palette.cosmicSurface]}
+      style={styles.gradientBg}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+    >
     <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.header}>
         <AnimatedPressable
@@ -112,7 +119,7 @@ export default function HistoryScreen() {
             const overall = fb?.overall
               ? Math.round(fb.overall)
               : fb?.scores
-                ? Math.round((fb.scores.empathy + fb.scores.clarity + fb.scores.defensiveness + fb.scores.effectiveness) / 4)
+                ? Math.round(((fb.scores.empathy ?? 0) + (fb.scores.clarity ?? 0) + (fb.scores.defensiveness ?? 0) + (fb.scores.effectiveness ?? 0)) / 4)
                 : 0;
             const color = scoreColor(overall);
             const msgCount = item.messages.filter((m) => m.role === "user").length;
@@ -155,6 +162,7 @@ export default function HistoryScreen() {
         />
       )}
     </View>
+    </LinearGradient>
   );
 }
 
@@ -180,7 +188,10 @@ function HistorySkeletonLoader() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.palette.surface,
+    backgroundColor: "transparent",
+  },
+  gradientBg: {
+    flex: 1,
   },
   header: {
     flexDirection: "row",
@@ -188,14 +199,19 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 20,
     paddingVertical: 14,
+    backgroundColor: Colors.palette.cosmicSurface,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.palette.slateBorder,
+    borderBottomColor: Colors.palette.glassBorder,
   },
   backBtn: {
     width: 36,
     height: 36,
     alignItems: "center",
     justifyContent: "center",
+    borderRadius: 12,
+    backgroundColor: Colors.palette.glassSurface,
+    borderWidth: 1,
+    borderColor: Colors.palette.glassBorder,
   },
   headerTitle: {
     fontFamily: "Inter_600SemiBold",
@@ -213,7 +229,9 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 20,
-    backgroundColor: Colors.palette.slateCard,
+    borderColor: Colors.palette.glassBorder,
+    borderWidth: 1,
+    backgroundColor: Colors.palette.glassSurface,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 4,
@@ -231,30 +249,40 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
   startBtn: {
-    paddingHorizontal: 24,
-    paddingVertical: 12,
+    paddingHorizontal: 28,
+    paddingVertical: 14,
     backgroundColor: Colors.palette.indigo,
-    borderRadius: 14,
+    borderRadius: 18,
     marginTop: 4,
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.45,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 20,
+    elevation: 8,
   },
   startBtnText: {
     fontFamily: "Inter_600SemiBold",
     fontSize: 14,
-    color: "#FFFFFF",
+    color: Colors.palette.textPrimary,
   },
   list: {
     padding: 20,
     gap: 10,
   },
   sessionCard: {
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 20,
+    padding: 18,
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
+    gap: 16,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 20,
+    elevation: 5,
   },
   sessionCardPressed: {
     opacity: 0.8,
@@ -290,3 +318,4 @@ const styles = StyleSheet.create({
     color: Colors.palette.textSecondary,
   },
 });
+

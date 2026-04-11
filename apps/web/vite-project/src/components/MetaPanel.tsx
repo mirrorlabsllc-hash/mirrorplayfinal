@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Activity, ChevronUp, Sparkles, Target, X } from "lucide-react";
+import { Activity, ChevronUp, Lock, Sparkles, Target, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { track, AnalyticsEvent } from "@/lib/analytics";
 
 type TopicSnapshot = Array<unknown>;
 
@@ -60,12 +61,45 @@ function MetaPanelContent({
   stateSnapshot,
   topicsSnapshot,
   metaTimeline,
+  metaGated,
 }: {
   stateSnapshot: ConversationState | null;
   topicsSnapshot: TopicSnapshot | null;
   metaTimeline: MetaTimelineEntry[];
+  metaGated?: boolean;
 }) {
   const latest = metaTimeline.at(-1) ?? null;
+
+  if (metaGated) {
+    return (
+      <div className="flex h-full flex-col gap-4 rounded-[28px] border border-white/8 bg-[linear-gradient(180deg,rgba(14,18,33,0.98),rgba(7,10,18,0.94))] p-4 shadow-[0_24px_90px_rgba(0,0,0,0.42)] backdrop-blur-xl">
+        <div className="flex items-start gap-3">
+          <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/24 bg-amber-400/10 px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-amber-300">
+            <Lock className="h-3.5 w-3.5" />
+            Premium
+          </div>
+        </div>
+        <div className="rounded-[24px] border border-dashed border-white/10 bg-white/[0.03] p-6 text-center">
+          <Lock className="mx-auto h-8 w-8 text-slate-500 mb-3" />
+          <h3 className="text-base font-semibold text-white mb-2">Unlock Live Meta</h3>
+          <p className="text-sm text-slate-400 leading-relaxed mb-4">
+            Real-time emotional state tracking, topic analysis, and tone-band insights are available on the Pro plan.
+          </p>
+          <a
+            href="/pricing"
+            onClick={() => track(AnalyticsEvent.PAYWALL_VIEWED, { source: "meta_panel" })}
+            className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium shadow-[0_8px_30px_rgba(208,196,160,0.16)] transition-all hover:shadow-[0_8px_40px_rgba(208,196,160,0.24)] hover:brightness-110"
+            style={{
+              background: "linear-gradient(135deg, #d4c9a8, #b0a8a0)",
+              color: "#2B2B2B",
+            }}
+          >
+            Upgrade to Pro
+          </a>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full flex-col gap-4 rounded-[28px] border border-white/8 bg-[linear-gradient(180deg,rgba(14,18,33,0.98),rgba(7,10,18,0.94))] p-4 shadow-[0_24px_90px_rgba(0,0,0,0.42)] backdrop-blur-xl">
@@ -185,6 +219,7 @@ export function MetaPanel(props: {
   metaTimeline: MetaTimelineEntry[];
   mobileOpen: boolean;
   onMobileOpenChange: (open: boolean) => void;
+  metaGated?: boolean;
 }) {
   return (
     <>

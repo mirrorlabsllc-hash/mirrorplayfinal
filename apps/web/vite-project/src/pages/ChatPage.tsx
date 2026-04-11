@@ -3,11 +3,13 @@ import { useNavigate, useParams } from "react-router";
 import { useListScenarios } from "@workspace/api-client-react";
 import type { ChatMessage, Scenario } from "@workspace/api-client-react";
 import { ArrowLeft, MessageSquare, Send, Square, TriangleAlert } from "lucide-react";
+import { InlineMetaLock } from "@/components/InlineMetaLock";
 import { MessageBubble } from "@/components/MessageBubble";
 import { MetaPanel, type ConversationState, type MetaTimelineEntry } from "@/components/MetaPanel";
 import { TypingIndicator } from "@/components/TypingIndicator";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { track, AnalyticsEvent } from "@/lib/analytics";
 
 type TopicSnapshot = Array<unknown>;
 
@@ -25,6 +27,8 @@ interface SsePayload {
   updatedState?: ConversationState;
   updatedTopics?: TopicSnapshot;
   meta?: MetaPayload;
+  metaEnabled?: boolean;
+  metaDisabledReason?: string;
 }
 
 export default function ChatPage() {
@@ -51,10 +55,13 @@ export default function ChatPage() {
   const [topicsSnapshot, setTopicsSnapshot] = useState<TopicSnapshot | null>(null);
   const [metaTimeline, setMetaTimeline] = useState<MetaTimelineEntry[]>([]);
   const [mobileMetaOpen, setMobileMetaOpen] = useState(false);
+  const [metaGated, setMetaGated] = useState(false);
   const [sessionAlert, setSessionAlert] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  const sessionTrackedRef = useRef(false);
 
   useEffect(() => {
     if (scenario && messages.length === 0) {
@@ -105,6 +112,11 @@ export default function ChatPage() {
                 ? `Daily limit reached: ${payload.sessionsUsed ?? payload.sessionsLimit}/${payload.sessionsLimit} sessions used today.`
                 : "Daily limit reached. Try again tomorrow or upgrade to Pro."
             );
+            track(AnalyticsEvent.FREE_LIMIT_HIT, {
+              scenarioId: scenarioSlug,
+              sessionsUsed: payload?.sessionsUsed,
+              sessionsLimit: payload?.sessionsLimit,
+            });
             setMessages((previous) => previous.slice(0, -1));
             return;
           }
@@ -141,6 +153,13 @@ export default function ChatPage() {
 
               if (payload.sessionId && !sessionId) {
                 setSessionId(payload.sessionId);
+                if (!sessionTrackedRef.current) {
+                  sessionTrackedRef.current = true;
+                  track(AnalyticsEvent.SESSION_STARTED, {
+                    scenarioId: scenarioSlug,
+                    sessionId: payload.sessionId,
+                  });
+                }
               }
 
               if (payload.response) {
@@ -154,6 +173,10 @@ export default function ChatPage() {
                   ...(turnMeta ?? { time: Date.now() }),
                   state: payload.updatedState,
                 };
+                track(AnalyticsEvent.META_TRIGGERED, {
+                  scenarioId: scenarioSlug,
+                  sessionId,
+                });
               }
 
               if (payload.updatedTopics) {
@@ -176,6 +199,16 @@ export default function ChatPage() {
                   latencyMs: payload.meta.latencyMs,
                 };
               }
+
+              if (payload.metaEnabled === false) {
+                setMetaGated(true);
+                track(AnalyticsEvent.META_LOCKED, {
+                  scenarioId: scenarioSlug,
+                  sessionId,
+                  reason: payload.metaDisabledReason,
+                });
+              }
+
             } catch {
               // Ignore malformed SSE chunks.
             }
@@ -222,6 +255,12 @@ export default function ChatPage() {
   };
 
   const handleEndSession = () => {
+    track(AnalyticsEvent.SESSION_COMPLETED, {
+      scenarioId: scenarioSlug,
+      sessionId,
+      messageCount: messages.length,
+      metaGated,
+    });
     navigate("/feedback", {
       state: {
         scenarioId: scenarioSlug,
@@ -315,6 +354,17 @@ export default function ChatPage() {
                 )}
 
                 {isStreaming && !streamingContent && <TypingIndicator />}
+
+                {metaGated && !isStreaming && (
+                  <InlineMetaLock
+                    preview="You escalated tension here..."
+                    onUnlock={() => {
+                      track(AnalyticsEvent.PAYWALL_VIEWED, { source: "meta_lock" });
+                      navigate("/pricing", { state: { source: "meta_lock" } });
+                    }}
+                    className="my-4"
+                  />
+                )}
                 <div ref={messagesEndRef} />
               </div>
             </div>
@@ -359,6 +409,7 @@ export default function ChatPage() {
             metaTimeline={metaTimeline}
             mobileOpen={mobileMetaOpen}
             onMobileOpenChange={setMobileMetaOpen}
+            metaGated={metaGated}
           />
         </div>
       </div>

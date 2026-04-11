@@ -53,6 +53,7 @@ export default function TypingIndicator() {
   return (
     <Animated.View entering={FadeIn.duration(200)} style={styles.wrapper}>
       <View style={styles.bubble}>
+        <View style={styles.bubbleGlow} />
         <BounceDot delay={0} />
         <BounceDot delay={150} />
         <BounceDot delay={300} />
@@ -68,9 +69,9 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
   },
   bubble: {
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
     borderRadius: 18,
     borderBottomLeftRadius: 4,
     paddingHorizontal: 16,
@@ -78,6 +79,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+  },
+  bubbleGlow: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 18,
+    opacity: 0.6,
   },
   dot: {
     width: 7,

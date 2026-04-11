@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
-import { AlertCircle, ArrowRight, CheckCircle2, RotateCcw, Sparkles, TrendingUp } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, Lock, RotateCcw, Sparkles, TrendingUp } from "lucide-react";
 import { ScoreRing } from "@/components/ScoreRing";
 import { Button } from "@/components/ui/button";
+import { useProfile } from "@/hooks/useProfile";
 import { cn } from "@/lib/utils";
+import { track, AnalyticsEvent } from "@/lib/analytics";
 
 type BreakdownKey =
   | "clarity"
@@ -64,6 +66,8 @@ function formatTopic(topic: unknown) {
 export default function FeedbackPage() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { data: profile } = useProfile();
+  const isPremium = profile?.isPremium ?? false;
 
   const [feedback, setFeedback] = useState<ViewFeedback | null>(null);
   const [loading, setLoading] = useState(true);
@@ -160,6 +164,12 @@ export default function FeedbackPage() {
         }
 
         setPersisting(true);
+        track(AnalyticsEvent.FEEDBACK_VIEWED, {
+          scenarioId: state!.scenarioId,
+          sessionId: state!.sessionId,
+          overall: typeof data.overall === "number" ? Math.round(data.overall) : undefined,
+          isPremium,
+        });
         await fetch("/api/mirror-play/sessions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -311,21 +321,48 @@ export default function FeedbackPage() {
             )}
           </div>
 
-          <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 gap-4 w-full">
-            {(Object.entries(feedback.breakdown) as [BreakdownKey, number][]).map(([key, value], index) => (
-              <div key={key} style={{ animation: `fadeInUp 0.4s ease-out ${0.2 + index * 0.1}s both` }}>
-                <ScoreRing
-                  label={key === "emotionalControl" ? "Emotional Control" : key.charAt(0).toUpperCase() + key.slice(1)}
-                  value={value}
-                  color={SCORE_COLORS[key]}
-                  size={80}
-                />
+          {isPremium ? (
+            <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 gap-4 w-full">
+              {(Object.entries(feedback.breakdown) as [BreakdownKey, number][]).map(([key, value], index) => (
+                <div key={key} style={{ animation: `fadeInUp 0.4s ease-out ${0.2 + index * 0.1}s both` }}>
+                  <ScoreRing
+                    label={key === "emotionalControl" ? "Emotional Control" : key.charAt(0).toUpperCase() + key.slice(1)}
+                    value={value}
+                    color={SCORE_COLORS[key]}
+                    size={80}
+                  />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex-1 text-center sm:text-left">
+              <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/20 bg-amber-400/8 px-3 py-1.5 text-xs font-semibold text-amber-300 mb-3">
+                <Lock className="h-3.5 w-3.5" />
+                Full breakdown locked
               </div>
-            ))}
-          </div>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                You had {Math.max(1, feedback.improvements.length + feedback.strengths.length)} key moments that changed the outcome.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  track(AnalyticsEvent.PAYWALL_VIEWED, { source: "feedback" });
+                  navigate("/pricing", { state: { source: "feedback" } });
+                }}
+                className="mt-3 inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-semibold transition-all duration-300 hover:shadow-[0_8px_32px_rgba(208,196,160,0.18)]"
+                style={{
+                  background: "linear-gradient(135deg, #d4c9a8, #b0a8a0)",
+                  color: "#2B2B2B",
+                }}
+              >
+                Unlock to see them
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
+      {isPremium && (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div className="rounded-[24px] border border-white/8 bg-white/[0.03] p-5" style={{ animation: "fadeInUp 0.5s ease-out 0.3s both" }}>
           <div className="flex items-center gap-2 mb-4">
@@ -367,8 +404,9 @@ export default function FeedbackPage() {
           </ul>
         </div>
       </div>
+      )}
 
-      {feedback.suggestions.length > 0 && (
+      {isPremium && feedback.suggestions.length > 0 && (
         <div className="rounded-[24px] border border-white/8 bg-white/[0.03] p-5 mb-6" style={{ animation: "fadeInUp 0.5s ease-out 0.5s both" }}>
           <div className="flex items-center gap-2 mb-4">
             <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center">

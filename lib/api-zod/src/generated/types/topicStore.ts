@@ -5,10 +5,6 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { TopicStoreItem } from "./topicStoreItem";
 
-export interface FeedbackScore {
-  empathy: number;
-  clarity: number;
-  defensiveness: number;
-  effectiveness: number;
-}
+export type TopicStore = TopicStoreItem[];

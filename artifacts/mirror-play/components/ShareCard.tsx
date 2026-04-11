@@ -1,6 +1,7 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import Colors from "@/constants/colors";
 import type { ScoreBreakdown } from "@/lib/types";
 
 interface ShareCardProps {
@@ -77,13 +78,13 @@ const rowStyles = StyleSheet.create({
   label: {
     fontFamily: "Inter_400Regular",
     fontSize: 14,
-    color: "rgba(255,255,255,0.7)",
+    color: Colors.palette.textSecondary,
   },
   value: {
     fontFamily: "Inter_600SemiBold",
     fontSize: 14,
     letterSpacing: 0.5,
-    color: "#34C77B",
+    color: Colors.palette.success,
   },
 });
 
@@ -96,7 +97,7 @@ export default function ShareCard({
 }: ShareCardProps) {
   const hasPrevious = !!previousBreakdown;
   const prevOverall = previousBreakdown
-    ? Math.round(Object.values(previousBreakdown).reduce((a, b) => a + b, 0) / 5)
+    ? Math.round(Object.values(previousBreakdown).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0) / 5)
     : null;
   const didImprove = hasPrevious && prevOverall !== null && overall > prevOverall;
   const emotionalContext: "improved" | "not_improved" | "first" = hasPrevious
@@ -109,7 +110,7 @@ export default function ShareCard({
 
   return (
     <LinearGradient
-      colors={["#000000", "#0a0a0f", "#1a1040"]}
+      colors={[Colors.palette.ivory, Colors.palette.ivoryWarm, Colors.palette.parchment]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.gradient}
@@ -160,17 +161,17 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   card: {
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: Colors.palette.surfaceElevated,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
+    borderColor: Colors.palette.glassBorder,
     padding: 24,
     gap: 0,
   },
   brand: {
     fontFamily: "Inter_400Regular",
     fontSize: 11,
-    color: "rgba(255,255,255,0.40)",
+    color: Colors.palette.textMuted,
     letterSpacing: 1.5,
     textTransform: "uppercase",
     marginBottom: 8,
@@ -178,19 +179,19 @@ const styles = StyleSheet.create({
   headline: {
     fontFamily: "Inter_600SemiBold",
     fontSize: 22,
-    color: "#FFFFFF",
+    color: Colors.palette.textPrimary,
     lineHeight: 28,
     marginBottom: 16,
   },
   scenario: {
     fontFamily: "Inter_400Regular",
     fontSize: 13,
-    color: "rgba(255,255,255,0.60)",
+    color: Colors.palette.textSecondary,
     marginBottom: 24,
   },
   divider: {
     height: 1,
-    backgroundColor: "rgba(255,255,255,0.10)",
+    backgroundColor: Colors.palette.glassBorder,
     marginBottom: 24,
   },
   overallRow: {
@@ -202,12 +203,12 @@ const styles = StyleSheet.create({
   overallLabel: {
     fontFamily: "Inter_400Regular",
     fontSize: 14,
-    color: "rgba(255,255,255,0.7)",
+    color: Colors.palette.textSecondary,
   },
   overallValue: {
     fontFamily: "Inter_700Bold",
     fontSize: 28,
-    color: "#5B5FEF",
+    color: Colors.palette.lavender,
   },
   scoresBlock: {
     gap: 12,
@@ -219,7 +220,7 @@ const styles = StyleSheet.create({
   insightLabel: {
     fontFamily: "Inter_400Regular",
     fontSize: 10,
-    color: "rgba(255,255,255,0.40)",
+    color: Colors.palette.textMuted,
     letterSpacing: 1.5,
     textTransform: "uppercase",
     marginBottom: 8,
@@ -227,19 +228,19 @@ const styles = StyleSheet.create({
   insightText: {
     fontFamily: "Inter_400Regular",
     fontSize: 13,
-    color: "rgba(255,255,255,0.90)",
+    color: Colors.palette.textPrimary,
     lineHeight: 20,
   },
   emotionalLine: {
     fontFamily: "Inter_400Regular",
     fontSize: 13,
     fontStyle: "italic",
-    color: "rgba(255,255,255,0.60)",
+    color: Colors.palette.textSecondary,
     marginBottom: 24,
   },
   footer: {
     fontFamily: "Inter_400Regular",
     fontSize: 11,
-    color: "rgba(255,255,255,0.30)",
+    color: Colors.palette.textGhost,
   },
 });
