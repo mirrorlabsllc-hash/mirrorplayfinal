@@ -60,6 +60,10 @@ function RootLayoutNav() {
         options={{ animation: "slide_from_right" }}
       />
       <Stack.Screen
+        name="insights"
+        options={{ animation: "slide_from_right" }}
+      />
+      <Stack.Screen
         name="paywall"
         options={{ animation: "fade_from_bottom", presentation: "modal" }}
       />

@@ -154,8 +154,8 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.palette.glassSurface,
     borderRadius: 20,
-    padding: 20,
-    marginBottom: 14,
+    padding: 24,
+    marginBottom: 16,
     borderWidth: 1.2,
     borderColor: Colors.palette.glassBorderStrong,
     overflow: "hidden",
@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 10,
+    marginBottom: 14,
   },
   categoryBadge: {
     flexDirection: "row",
@@ -282,17 +282,17 @@ const styles = StyleSheet.create({
   },
   name: {
     fontFamily: "Inter_700Bold",
-    fontSize: 18,
+    fontSize: 19,
     color: Colors.palette.textPrimary,
-    marginBottom: 6,
+    marginBottom: 8,
     letterSpacing: -0.2,
   },
   description: {
     fontFamily: "Inter_400Regular",
     fontSize: 14,
     color: Colors.palette.textSecondary,
-    lineHeight: 20,
-    marginBottom: 14,
+    lineHeight: 21,
+    marginBottom: 18,
   },
   footer: {
     flexDirection: "row",

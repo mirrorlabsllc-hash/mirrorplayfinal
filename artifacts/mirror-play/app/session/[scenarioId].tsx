@@ -97,6 +97,7 @@ export default function SessionScreen() {
 
     const currentMessages = [...messages];
     const userMsg: ChatMessage = { id: uid(), role: "user", content: text };
+    const assistantId = uid();
     setMessages((prev) => [...prev, userMsg]);
     setIsStreaming(true);
     setShowTyping(true);
@@ -259,22 +260,37 @@ export default function SessionScreen() {
                 setShowTyping(false);
                 setMessages((prev) => [
                   ...prev,
-                  { id: uid(), role: "assistant", content: fullContent },
+                  { id: assistantId, role: "assistant", content: fullContent },
                 ]);
                 assistantAdded = true;
               } else {
-                setMessages((prev) => {
-                  const updated = [...prev];
-                  updated[updated.length - 1] = {
-                    ...updated[updated.length - 1],
-                    content: fullContent,
-                  };
-                  return updated;
-                });
+                setMessages((prev) =>
+                  prev.map((msg) =>
+                    msg.id === assistantId
+                      ? { ...msg, content: fullContent }
+                      : msg,
+                  ),
+                );
               }
             }
           } catch {}
         }
+      }
+
+      // Stream ended — hide typing indicator in case no content chunks arrived
+      setShowTyping(false);
+
+      // If stream finished but never sent any content, show a fallback message
+      if (!assistantAdded) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: assistantId,
+            role: "assistant" as const,
+            content: "Sorry, I didn't get a response. Please try again.",
+          },
+        ]);
+        assistantAdded = true;
       }
 
       if (assistantAdded) {
@@ -315,17 +331,26 @@ export default function SessionScreen() {
       }
     } catch (error) {
       setShowTyping(false);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: uid(),
-          role: "assistant",
-          content:
-            error instanceof Error && error.message
-              ? error.message
-              : "Sorry, something went wrong.",
-        },
-      ]);
+      const errContent =
+        error instanceof Error && error.message
+          ? error.message
+          : "Sorry, something went wrong.";
+      setMessages((prev) => {
+        // If we already inserted the assistant bubble, replace its content
+        const hasPlaceholder = prev.some((m) => m.id === assistantId);
+        if (hasPlaceholder) {
+          return prev.map((m) =>
+            m.id === assistantId
+              ? { ...m, content: m.content || errContent }
+              : m,
+          );
+        }
+        // Otherwise append a new error message
+        return [
+          ...prev,
+          { id: assistantId, role: "assistant" as const, content: errContent },
+        ];
+      });
     } finally {
       setIsStreaming(false);
       setShowTyping(false);
