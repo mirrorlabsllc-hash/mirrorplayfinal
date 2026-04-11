@@ -1,0 +1,25 @@
+env: load .env
+env: export EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY EXPO_PUBLIC_API_URL
+Starting project at C:\Users\levij\Downloads\Mirror-Play\artifacts\mirror-play
+Starting Metro Bundler
+warning: Bundler cache is empty, rebuilding (this may take a minute)
+› Opening exp://127.0.0.1:8092 on CPH2749
+Error: C:\Users\levij\AppData\Local\Android\Sdk/platform-tools/adb -s 3C15B8000YD00000 shell dumpsys package host.exp.exponent exited with non-zero code: 255
+Error: C:\Users\levij\AppData\Local\Android\Sdk/platform-tools/adb -s 3C15B8000YD00000 shell dumpsys package host.exp.exponent exited with non-zero code: 255
+    at ChildProcess.completionListener (C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\@expo+spawn-async@1.7.2\node_modules\@expo\spawn-async\src\spawnAsync.ts:67:13)
+    at Object.onceWrapper (node:events:623:26)
+    at ChildProcess.emit (node:events:508:28)
+    at ChildProcess.cp.emit (C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\cross-spawn@7.0.6\node_modules\cross-spawn\lib\enoent.js:34:29)
+    at maybeClose (node:internal/child_process:1100:16)
+    at Process.ChildProcess._handle.onexit (node:internal/child_process:305:5)
+    ...
+    at spawnAsync (C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\@expo+spawn-async@1.7.2\node_modules\@expo\spawn-async\src\spawnAsync.ts:28:21)
+    at ADBServer.runAsync (C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\@expo+cli@54.0.23_expo-rout_daef1aa59357a8cccc6b98050d411315\node_modules\@expo\cli\src\start\platforms\android\ADBServer.ts:85:59)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at Object.getPackageInfoAsync (C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\@expo+cli@54.0.23_expo-rout_daef1aa59357a8cccc6b98050d411315\node_modules\@expo\cli\src\start\platforms\android\adb.ts:217:10)
+    at AndroidDeviceManager.getAppVersionAsync (C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\@expo+cli@54.0.23_expo-rout_daef1aa59357a8cccc6b98050d411315\node_modules\@expo\cli\src\start\platforms\android\AndroidDeviceManager.ts:56:18)
+    at async Promise.all (index 0)
+    at ExpoGoInstaller.promptForUninstallExpoGoIfInstalledClientVersionMismatchedAndReturnShouldInstallAsync (C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\@expo+cli@54.0.23_expo-rout_daef1aa59357a8cccc6b98050d411315\node_modules\@expo\cli\src\start\platforms\ExpoGoInstaller.ts:66:61)
+    at ExpoGoInstaller.ensureAsync (C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\@expo+cli@54.0.23_expo-rout_daef1aa59357a8cccc6b98050d411315\node_modules\@expo\cli\src\start\platforms\ExpoGoInstaller.ts:122:9)
+    at AndroidPlatformManager.openProjectInExpoGoAsync (C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\@expo+cli@54.0.23_expo-rout_daef1aa59357a8cccc6b98050d411315\node_modules\@expo\cli\src\start\platforms\PlatformManager.ts:118:5)
+    at async Promise.allSettled (index 0)

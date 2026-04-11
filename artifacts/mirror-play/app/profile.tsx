@@ -1,7 +1,6 @@
 import React, { useCallback, useState } from "react";
 import {
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -34,7 +33,7 @@ const CATEGORY_META: {
   { key: "emotionalControl", label: "Emotional Control", color: Colors.palette.warning, icon: "shield" },
   { key: "assertiveness", label: "Assertiveness", color: Colors.palette.indigo, icon: "zap" },
   { key: "empathy", label: "Empathy", color: Colors.palette.indigoLight, icon: "heart" },
-  { key: "effectiveness", label: "Effectiveness", color: "#E06CFF", icon: "target" },
+  { key: "effectiveness", label: "Effectiveness", color: Colors.palette.lavender, icon: "target" },
 ];
 
 function getSkillLevel(sessionsCompleted: number): { label: string; color: string; next: number | null } {
@@ -119,18 +118,26 @@ export default function ProfileScreen() {
   const weakness = stats ? getWeakness(stats) : null;
 
   return (
+    <LinearGradient
+      colors={[Colors.palette.cosmicDepth, Colors.palette.surface, Colors.palette.cosmicSurface]}
+      style={styles.gradientBg}
+      start={{ x: 0.5, y: 0 }}
+      end={{ x: 0.5, y: 1 }}
+    >
     <View style={[styles.container, { paddingTop: topPad }]}>
       {/* Header */}
       <View style={styles.headerRow}>
-        <Pressable
+        <AnimatedPressable
           onPress={() => {
             Haptics.selectionAsync();
             router.back();
           }}
           style={styles.backBtn}
+          scaleDown={0.9}
+          haptic
         >
           <Feather name="arrow-left" size={20} color={Colors.palette.textSecondary} />
-        </Pressable>
+        </AnimatedPressable>
         <Text style={styles.headerTitle}>Profile</Text>
         <View style={{ width: 40 }} />
       </View>
@@ -275,7 +282,7 @@ export default function ProfileScreen() {
                               ]}
                             >
                               {delta > 0 ? "+" : ""}
-                              {delta.toFixed(1)}
+                              {(typeof delta === "number" ? delta : 0).toFixed(1)}
                             </Text>
                           )}
                           <AnimatedCounter
@@ -312,35 +319,39 @@ export default function ProfileScreen() {
             {/* Quick Links */}
             <Text style={styles.sectionTitle}>Quick Links</Text>
             <View style={styles.linksCard}>
-              <Pressable
+              <AnimatedPressable
                 style={styles.linkRow}
                 onPress={() => {
                   Haptics.selectionAsync();
                   router.push("/history");
                 }}
+                scaleDown={0.99}
+                haptic
               >
                 <View style={[styles.linkIcon, { backgroundColor: Colors.palette.indigo + "22" }]}>
                   <Feather name="clock" size={16} color={Colors.palette.indigo} />
                 </View>
                 <Text style={styles.linkText}>Session History</Text>
                 <Feather name="chevron-right" size={18} color={Colors.palette.textMuted} />
-              </Pressable>
+              </AnimatedPressable>
               {gamification && !gamification.isPremium && (
                 <>
                   <View style={styles.linkDivider} />
-                  <Pressable
+                  <AnimatedPressable
                     style={styles.linkRow}
                     onPress={() => {
                       Haptics.selectionAsync();
                       router.push("/paywall");
                     }}
+                    scaleDown={0.99}
+                    haptic
                   >
-                    <View style={[styles.linkIcon, { backgroundColor: "#FFD70022" }]}>
-                      <Feather name="star" size={16} color="#FFD700" />
+                    <View style={[styles.linkIcon, { backgroundColor: Colors.palette.gold + "22" }]}>
+                      <Feather name="star" size={16} color={Colors.palette.gold} />
                     </View>
-                    <Text style={[styles.linkText, { color: "#FFD700" }]}>Upgrade to Pro</Text>
-                    <Feather name="chevron-right" size={18} color="#FFD700" />
-                  </Pressable>
+                    <Text style={[styles.linkText, { color: Colors.palette.gold }]}>Upgrade to Pro</Text>
+                    <Feather name="chevron-right" size={18} color={Colors.palette.gold} />
+                  </AnimatedPressable>
                 </>
               )}
             </View>
@@ -373,6 +384,7 @@ export default function ProfileScreen() {
         )}
       </ScrollView>
     </View>
+    </LinearGradient>
   );
 }
 
@@ -386,15 +398,17 @@ function EmptyProfile() {
       <Text style={styles.emptySubtitle}>
         Complete your first practice conversation to see your communication profile.
       </Text>
-      <Pressable
+      <AnimatedPressable
         onPress={() => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
           router.replace("/");
         }}
         style={styles.emptyBtn}
+        scaleDown={0.96}
+        haptic
       >
         <Text style={styles.emptyBtnText}>Start practicing</Text>
-      </Pressable>
+      </AnimatedPressable>
     </View>
   );
 }
@@ -402,27 +416,32 @@ function EmptyProfile() {
 function getStatValue(stats: UserStats, key: keyof ScoreBreakdown): number {
   switch (key) {
     case "clarity":
-      return stats.averageClarity;
+      return stats.averageClarity ?? 0;
     case "emotionalControl":
-      return stats.averageEmotionalControl;
+      return stats.averageEmotionalControl ?? 0;
     case "assertiveness":
-      return stats.averageAssertiveness;
+      return stats.averageAssertiveness ?? 0;
     case "empathy":
-      return stats.averageEmpathy;
+      return stats.averageEmpathy ?? 0;
     case "effectiveness":
-      return stats.averageEffectiveness;
+      return stats.averageEffectiveness ?? 0;
   }
 }
 
 function getDelta(stats: UserStats, key: keyof ScoreBreakdown): number | null {
   if (!stats.lastBreakdown || !stats.previousBreakdown) return null;
-  return stats.lastBreakdown[key] - stats.previousBreakdown[key];
+  const last = stats.lastBreakdown[key];
+  const prev = stats.previousBreakdown[key];
+  if (typeof last !== 'number' || typeof prev !== 'number') return null;
+  return last - prev;
 }
 
 const styles = StyleSheet.create({
+  gradientBg: {
+    flex: 1,
+  },
   container: {
     flex: 1,
-    backgroundColor: Colors.palette.surface,
   },
   headerRow: {
     flexDirection: "row",
@@ -435,9 +454,9 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -479,7 +498,7 @@ const styles = StyleSheet.create({
     width: 76,
     height: 76,
     borderRadius: 38,
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderWidth: 2,
     borderColor: Colors.palette.indigo + "55",
     alignItems: "center",
@@ -512,10 +531,10 @@ const styles = StyleSheet.create({
 
   /* Gamification Card */
   gamificationCard: {
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
     padding: 16,
     gap: 14,
     marginBottom: 24,
@@ -533,16 +552,21 @@ const styles = StyleSheet.create({
 
   /* Overall Score Card */
   overallCard: {
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 16,
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 22,
     borderWidth: 2,
     borderColor: Colors.palette.indigo + "44",
-    padding: 20,
+    padding: 24,
     flexDirection: "row",
     alignItems: "center",
-    gap: 20,
+    gap: 22,
     marginBottom: 24,
     overflow: "hidden",
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.2,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 24,
+    elevation: 6,
   },
   overallScoreCircle: {
     width: 80,
@@ -592,13 +616,18 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   breakdownCard: {
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 16,
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
-    padding: 16,
-    gap: 16,
+    borderColor: Colors.palette.glassBorder,
+    padding: 20,
+    gap: 18,
     marginBottom: 24,
+    shadowColor: "#000",
+    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 12,
+    elevation: 3,
   },
   breakdownRow: {
     flexDirection: "row",
@@ -640,22 +669,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   barBg: {
-    height: 4,
-    borderRadius: 2,
+    height: 6,
+    borderRadius: 3,
     backgroundColor: Colors.palette.slateBorder,
     overflow: "hidden",
   },
   barFill: {
-    height: 4,
-    borderRadius: 2,
+    height: 6,
+    borderRadius: 3,
   },
 
   /* Quick Links */
   linksCard: {
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 16,
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
     overflow: "hidden",
   },
   linkRow: {
@@ -694,9 +723,9 @@ const styles = StyleSheet.create({
     width: 88,
     height: 88,
     borderRadius: 44,
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 8,
@@ -716,15 +745,20 @@ const styles = StyleSheet.create({
   },
   emptyBtn: {
     backgroundColor: Colors.palette.indigo,
-    borderRadius: 14,
-    paddingHorizontal: 24,
-    paddingVertical: 14,
+    borderRadius: 18,
+    paddingHorizontal: 28,
+    paddingVertical: 16,
     marginTop: 8,
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.45,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 20,
+    elevation: 8,
   },
   emptyBtnText: {
     fontFamily: "Inter_600SemiBold",
     fontSize: 15,
-    color: "#FFFFFF",
+    color: Colors.palette.textPrimary,
   },
 
   /* Achievements */
@@ -732,3 +766,4 @@ const styles = StyleSheet.create({
     gap: 10,
   },
 });
+

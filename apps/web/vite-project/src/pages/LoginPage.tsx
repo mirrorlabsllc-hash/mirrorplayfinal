@@ -4,6 +4,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MessageSquare, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { identifyUser } from "@/lib/analytics";
+import { supabase } from "@/lib/supabase";
 
 export default function LoginPage() {
   const { signIn, signUp } = useAuth();
@@ -26,6 +28,8 @@ export default function LoginPage() {
       } else {
         await signIn(email, password);
       }
+      const { data } = await supabase.auth.getUser();
+      if (data.user?.id) identifyUser(data.user.id, { email, authMethod: isSignUp ? "signup" : "signin" });
       navigate("/", { replace: true });
     } catch (err) {
       setError(

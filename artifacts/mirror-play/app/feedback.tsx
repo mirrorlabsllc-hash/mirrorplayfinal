@@ -1,13 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
+import Animated, { FadeInDown, FadeInUp, ZoomIn } from "react-native-reanimated";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
@@ -27,7 +26,22 @@ import type {
   ScoreBreakdown,
   SessionReward,
   Suggestion,
+  TurnMeta,
 } from "@/lib/types";
+
+interface ScoreSnapshot {
+  scenarioId?: string;
+  scenarioName: string;
+  overall: number;
+  messageCount: number;
+  clarity: number;
+  emotionalControl: number;
+  assertiveness: number;
+  empathy: number;
+  effectiveness: number;
+  postedFrom: "feedback";
+  createdAt: string;
+}
 
 interface NextChallenge {
   id: string;
@@ -44,7 +58,7 @@ const CATEGORY_META: Record<keyof ScoreBreakdown, { label: string; color: string
   emotionalControl: { label: "Emotional Control", color: Colors.palette.warning },
   assertiveness: { label: "Assertiveness", color: Colors.palette.indigo },
   empathy: { label: "Empathy", color: Colors.palette.indigoLight },
-  effectiveness: { label: "Effectiveness", color: "#E06CFF" },
+  effectiveness: { label: "Effectiveness", color: Colors.palette.lavender },
 };
 
 const CATEGORY_ORDER: (keyof ScoreBreakdown)[] = [
@@ -68,6 +82,7 @@ export default function FeedbackScreen() {
     scenarioId?: string;
     scenarioName: string;
     feedbackJson: string;
+    timelineJson?: string;
     messageCount: string;
     previousBreakdownJson?: string;
     rewardsJson?: string;
@@ -96,6 +111,7 @@ export default function FeedbackScreen() {
 
   const breakdown = fb.breakdown ?? { clarity: 0, emotionalControl: 0, assertiveness: 0, empathy: 0, effectiveness: 0 };
   const overall = fb.overall ?? 0;
+  const timeline = parseTimeline(params.timelineJson);
 
   let previousBreakdown: ScoreBreakdown | null = null;
   if (params.previousBreakdownJson) {
@@ -104,9 +120,23 @@ export default function FeedbackScreen() {
     } catch {}
   }
 
+  const scoreSnapshot: ScoreSnapshot = {
+    scenarioId: params.scenarioId,
+    scenarioName: params.scenarioName ?? "Conversation Scenario",
+    overall,
+    messageCount: Number(params.messageCount ?? 0),
+    clarity: Math.round(breakdown.clarity ?? 0),
+    emotionalControl: Math.round(breakdown.emotionalControl ?? 0),
+    assertiveness: Math.round(breakdown.assertiveness ?? 0),
+    empathy: Math.round(breakdown.empathy ?? 0),
+    effectiveness: Math.round(breakdown.effectiveness ?? 0),
+    postedFrom: "feedback",
+    createdAt: new Date().toISOString(),
+  };
+
   const isRetry = !!previousBreakdown;
   const prevOverall = previousBreakdown
-    ? Math.round(Object.values(previousBreakdown).reduce((a, b) => a + b, 0) / 5)
+    ? Math.round(Object.values(previousBreakdown).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0) / 5)
     : null;
   const overallDelta = prevOverall !== null ? overall - prevOverall : null;
   const didImprove = overallDelta !== null && overallDelta > 0;
@@ -173,21 +203,27 @@ export default function FeedbackScreen() {
     : "Consistent Performance";
 
   return (
+    <LinearGradient
+      colors={[Colors.palette.cosmicDepth, Colors.palette.surface, Colors.palette.cosmicSurface]}
+      style={styles.gradientBg}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+    >
     <View style={[styles.container, { paddingTop: topPad }]}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => {
-            Haptics.selectionAsync();
-            router.replace("/");
-          }}
-          style={styles.closeBtn}
-          hitSlop={12}
-        >
-          <Feather name="x" size={20} color={Colors.palette.textSecondary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>
-          {isRetry ? retryHeaderTitle : "Session Feedback"}
-        </Text>
+        <View style={styles.header}>
+          <AnimatedPressable
+            onPress={() => {
+              Haptics.selectionAsync();
+              router.replace("/");
+            }}
+            style={styles.closeBtn}
+            hitSlop={12}
+          >
+            <Feather name="x" size={20} color={Colors.palette.textSecondary} />
+          </AnimatedPressable>
+          <Text style={styles.headerTitle}>
+            {isRetry ? retryHeaderTitle : "Session Feedback"}
+          </Text>
         <View style={{ width: 36 }} />
       </View>
 
@@ -200,14 +236,22 @@ export default function FeedbackScreen() {
           <ImprovementBadge improvement={overallDelta} />
         )}
 
+        {timeline.length > 0 ? <TimelineCard timeline={timeline} /> : null}
+
         {/* Hero: Overall Score Ring */}
-        <Animated.View entering={FadeInUp.duration(400).springify().damping(18)}>
+        <Animated.View entering={ZoomIn.delay(100).duration(500).springify().damping(14)}>
         <View style={styles.heroCard}>
+          <LinearGradient
+            colors={[Colors.palette.indigo + "12", "transparent"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
           <ScoreRing
             label="Communication Score"
             value={overall}
             color={getOverallColor(overall)}
-            size={100}
+            size={110}
             maxValue={100}
           />
           <View style={styles.heroText}>
@@ -220,14 +264,14 @@ export default function FeedbackScreen() {
         </Animated.View>
 
         {/* Breakdown Bars */}
-        <Animated.View entering={FadeInDown.delay(150).duration(350).springify().damping(18)}>
+        <Animated.View entering={FadeInDown.delay(250).duration(400).springify().damping(16)}>
         <View style={styles.breakdownCard}>
           <Text style={styles.breakdownTitle}>Score Breakdown</Text>
           {CATEGORY_ORDER.map((key) => {
             const meta = CATEGORY_META[key];
-            const value = breakdown[key];
+            const value = breakdown[key] ?? 0;
             const prev = previousBreakdown?.[key];
-            const delta = prev !== undefined ? value - prev : null;
+            const delta = typeof prev === 'number' ? value - prev : null;
             return (
               <BreakdownBar
                 key={key}
@@ -243,21 +287,25 @@ export default function FeedbackScreen() {
 
         {/* Summary */}
         {fb.summary ? (
+          <Animated.View entering={FadeInDown.delay(350).duration(350)}>
           <View style={styles.summaryCard}>
             <Text style={styles.summaryText}>{fb.summary}</Text>
           </View>
+          </Animated.View>
         ) : null}
 
         {/* Focus Tip */}
         {fb.focusTip ? (
+          <Animated.View entering={FadeInDown.delay(400).duration(300)}>
           <View style={styles.focusTipCard}>
             <Feather name="target" size={16} color={Colors.palette.indigo} />
             <Text style={styles.focusTipText}>{fb.focusTip}</Text>
           </View>
+          </Animated.View>
         ) : null}
 
         {/* Share */}
-        <Animated.View entering={FadeInDown.delay(200).duration(300)}>
+        <Animated.View entering={FadeInDown.delay(450).duration(300)}>
         <AnimatedPressable
           onPress={handleShare}
           disabled={sharing}
@@ -272,8 +320,28 @@ export default function FeedbackScreen() {
         </AnimatedPressable>
         </Animated.View>
 
+        <Animated.View entering={FadeInDown.delay(500).duration(280)}>
+          <AnimatedPressable
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              router.push({
+                pathname: "/community",
+                params: { snapshotJson: JSON.stringify(scoreSnapshot), source: "feedback" },
+              });
+            }}
+            scaleDown={0.96}
+            haptic
+          >
+            <View style={styles.communityBtn}>
+              <Feather name="share-2" size={16} color={Colors.palette.indigo} />
+              <Text style={styles.communityBtnText}>Post to community</Text>
+            </View>
+          </AnimatedPressable>
+        </Animated.View>
+
         {/* What you did well */}
         {positiveItems.length > 0 && (
+          <Animated.View entering={FadeInDown.delay(550).duration(350).springify().damping(18)}>
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Feather name="check-circle" size={16} color={Colors.palette.success} />
@@ -286,10 +354,12 @@ export default function FeedbackScreen() {
               </View>
             ))}
           </View>
+          </Animated.View>
         )}
 
         {/* What hurt you */}
         {improvementItems.length > 0 && (
+          <Animated.View entering={FadeInDown.delay(650).duration(350).springify().damping(18)}>
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Feather name="alert-triangle" size={16} color={Colors.palette.warning} />
@@ -302,10 +372,12 @@ export default function FeedbackScreen() {
               </View>
             ))}
           </View>
+          </Animated.View>
         )}
 
         {/* Say this instead */}
         {(fb.suggestions ?? []).length > 0 && (
+          <Animated.View entering={FadeInDown.delay(750).duration(350).springify().damping(18)}>
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Feather name="repeat" size={16} color={Colors.palette.indigoLight} />
@@ -315,11 +387,12 @@ export default function FeedbackScreen() {
               <SuggestionCard key={i} suggestion={s} />
             ))}
           </View>
+          </Animated.View>
         )}
 
         {/* Next Challenge */}
         {nextChallenge && (
-          <Pressable
+          <AnimatedPressable
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
               router.replace({
@@ -327,10 +400,9 @@ export default function FeedbackScreen() {
                 params: { scenarioId: nextChallenge.id },
               });
             }}
-            style={({ pressed }) => [
-              styles.nextChallengeCard,
-              pressed && { opacity: 0.85 },
-            ]}
+            style={styles.nextChallengeCard}
+            scaleDown={0.96}
+            haptic
           >
             <View style={styles.nextChallengeHeader}>
               <Feather name="zap" size={16} color={Colors.palette.warning} />
@@ -370,11 +442,11 @@ export default function FeedbackScreen() {
                 color={Colors.palette.indigo}
               />
             </View>
-          </Pressable>
+          </AnimatedPressable>
         )}
 
         {/* Action Buttons */}
-        <Animated.View entering={FadeInDown.delay(300).duration(350).springify().damping(18)}>
+        <Animated.View entering={FadeInUp.delay(850).duration(400).springify().damping(16)}>
         <View style={styles.buttonRow}>
           {currentScenarioId && (
             <AnimatedPressable
@@ -434,7 +506,111 @@ export default function FeedbackScreen() {
         />
       )}
     </View>
+    </LinearGradient>
   );
+}
+
+function parseTimeline(rawTimeline?: string): Array<{
+  role: string;
+  content: string;
+  meta?: TurnMeta | null;
+}> {
+  if (!rawTimeline) return [];
+  try {
+    const parsed = JSON.parse(rawTimeline) as Array<{
+      role?: string;
+      content?: string;
+      meta?: TurnMeta | null;
+    }>;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is { role: string; content: string; meta?: TurnMeta | null } =>
+        typeof item?.role === "string" && typeof item?.content === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
+function TimelineCard({
+  timeline,
+}: {
+  timeline: Array<{ role: string; content: string; meta?: TurnMeta | null }>;
+}) {
+  return (
+    <View style={styles.timelineCard}>
+      <View style={styles.sectionHeader}>
+        <Feather name="activity" size={16} color={Colors.palette.indigoLight} />
+        <Text style={styles.sectionTitle}>Session replay</Text>
+      </View>
+      {timeline.map((entry, index) => (
+        <View key={`${entry.role}-${index}`} style={styles.timelineBubble}>
+          <View style={styles.timelineBubbleHeader}>
+            <Text style={styles.timelineSpeaker}>
+              {entry.role === "assistant" ? "Agent" : "You"}
+            </Text>
+            {entry.meta?.metaEnabled === false ? (
+              <View style={styles.timelineMetaLockedPill}>
+                <Text style={styles.timelineMetaLockedPillText}>Locked</Text>
+              </View>
+            ) : entry.meta?.responseType ? (
+              <View style={styles.timelineMetaPill}>
+                <Text style={styles.timelineMetaPillText}>{entry.meta.responseType}</Text>
+              </View>
+            ) : null}
+          </View>
+          <Text style={styles.timelineContent}>{entry.content}</Text>
+
+          {entry.meta?.metaEnabled === false ? (
+            <View style={styles.lockedTimelineMeta}>
+              <Text style={styles.lockedTimelineMetaTitle}>Meta locked</Text>
+              <Text style={styles.lockedTimelineMetaReason}>
+                {entry.meta.metaDisabledReason === "free_meta_limit_reached"
+                  ? "You've reached your free live-meta limit for today."
+                  : "Upgrade to unlock full live-meta replay insights."}
+              </Text>
+              {entry.meta.metaPreview?.sampleInsight ? (
+                <Text style={styles.timelineLockedMessage}>{entry.meta.metaPreview.sampleInsight}</Text>
+              ) : null}
+            </View>
+          ) : entry.meta?.state ? (
+            <View style={styles.timelineStateGrid}>
+              {Object.entries(entry.meta.state)
+                .slice(0, 4)
+                .map(([key, value]) => (
+                  <Text key={key} style={styles.timelineStateText}>
+                    {key}: {Math.round(Number(value))}
+                  </Text>
+                ))}
+            </View>
+          ) : null}
+
+          {entry.meta?.metaEnabled !== false && entry.meta?.topics?.length ? (
+            <View style={styles.timelineTopicWrap}>
+              {entry.meta.topics.slice(0, 4).map((topic, topicIndex) => (
+                <View key={`${topicIndex}-${String(topic)}`} style={styles.timelineTopicChip}>
+                  <Text style={styles.timelineTopicText}>{formatTopic(topic)}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function formatTopic(topic: unknown): string {
+  if (typeof topic === "string") return topic;
+  if (
+    typeof topic === "object" &&
+    topic !== null &&
+    "label" in topic &&
+    typeof (topic as { label?: unknown }).label === "string"
+  ) {
+    return (topic as { label: string }).label;
+  }
+  return JSON.stringify(topic);
 }
 
 function ImprovementBadge({ improvement }: { improvement: number }) {
@@ -525,9 +701,12 @@ function SuggestionCard({ suggestion }: { suggestion: Suggestion }) {
   );
 }
 const styles = StyleSheet.create({
+  gradientBg: {
+    flex: 1,
+  },
   container: {
     flex: 1,
-    backgroundColor: Colors.palette.surface,
+    backgroundColor: "transparent",
   },
   header: {
     flexDirection: "row",
@@ -542,28 +721,148 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     alignItems: "center",
     justifyContent: "center",
   },
   headerTitle: {
     fontFamily: "Inter_600SemiBold",
-    fontSize: 16,
+    fontSize: 18,
     color: Colors.palette.textPrimary,
   },
   content: {
-    padding: 20,
-    gap: 16,
+    padding: 22,
+    gap: 22,
   },
-  heroCard: {
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 20,
-    padding: 20,
+  timelineCard: {
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 18,
+    padding: 16,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: Colors.palette.glassBorder,
+  },
+  timelineBubble: {
+    backgroundColor: Colors.palette.surface,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: Colors.palette.glassBorder,
+    gap: 8,
+  },
+  timelineBubbleHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 16,
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  timelineSpeaker: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 12,
+    color: Colors.palette.textSecondary,
+  },
+  timelineMetaPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: Colors.palette.indigo + "18",
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.indigo + "28",
+  },
+  timelineMetaLockedPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: Colors.palette.warning + "18",
+    borderWidth: 1,
+    borderColor: Colors.palette.warning + "44",
+  },
+  timelineMetaPillText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 10,
+    color: Colors.palette.indigoLight,
+  },
+  timelineMetaLockedPillText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 10,
+    color: Colors.palette.warning,
+  },
+  timelineContent: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 13,
+    lineHeight: 20,
+    color: Colors.palette.textPrimary,
+  },
+  timelineStateGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  timelineStateText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 11,
+    color: Colors.palette.textSecondary,
+  },
+  lockedTimelineMeta: {
+    gap: 6,
+    paddingVertical: 4,
+    borderTopWidth: 1,
+    borderTopColor: Colors.palette.slateBorder,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.palette.slateBorder,
+    paddingTop: 8,
+    paddingBottom: 8,
+  },
+  lockedTimelineMetaTitle: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 12,
+    color: Colors.palette.warning,
+  },
+  lockedTimelineMetaReason: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 11,
+    lineHeight: 16,
+    color: Colors.palette.textSecondary,
+  },
+  timelineLockedMessage: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 11,
+    color: Colors.palette.textPrimary,
+    lineHeight: 16,
+  },
+  timelineTopicWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  timelineTopicChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: Colors.palette.surface,
+    borderWidth: 1,
+    borderColor: Colors.palette.glassBorder,
+  },
+  timelineTopicText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 11,
+    color: Colors.palette.textSecondary,
+  },
+  heroCard: {
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 28,
+    padding: 32,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 22,
+    borderWidth: 1,
+    borderColor: Colors.palette.glassBorderStrong,
+    overflow: "hidden",
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.4,
+    shadowOffset: { width: 0, height: 14 },
+    shadowRadius: 40,
+    elevation: 14,
   },
   heroText: {
     flex: 1,
@@ -571,8 +870,9 @@ const styles = StyleSheet.create({
   },
   scenarioName: {
     fontFamily: "Inter_700Bold",
-    fontSize: 18,
+    fontSize: 22,
     color: Colors.palette.textPrimary,
+    letterSpacing: -0.3,
   },
   exchangeCount: {
     fontFamily: "Inter_400Regular",
@@ -583,23 +883,28 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    borderRadius: 16,
+    gap: 10,
+    borderRadius: 22,
     borderWidth: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
+    paddingVertical: 16,
+    paddingHorizontal: 24,
   },
   improvementBadgeText: {
     fontFamily: "Inter_700Bold",
-    fontSize: 16,
+    fontSize: 17,
   },
   breakdownCard: {
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 20,
-    padding: 20,
-    gap: 14,
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 26,
+    padding: 26,
+    gap: 18,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
+    shadowColor: "#000",
+    shadowOpacity: 0.15,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 20,
+    elevation: 6,
   },
   breakdownTitle: {
     fontFamily: "Inter_600SemiBold",
@@ -634,23 +939,28 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   barTrack: {
-    height: 8,
-    borderRadius: 4,
+    height: 12,
+    borderRadius: 6,
     backgroundColor: Colors.palette.slateBorder,
     overflow: "hidden",
   },
   barFill: {
-    height: 8,
-    borderRadius: 4,
+    height: 12,
+    borderRadius: 6,
   },
   summaryCard: {
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 22,
+    padding: 22,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
-    borderLeftWidth: 3,
+    borderColor: Colors.palette.glassBorder,
+    borderLeftWidth: 5,
     borderLeftColor: Colors.palette.indigo,
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.12,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 18,
+    elevation: 4,
   },
   summaryText: {
     fontFamily: "Inter_400Regular",
@@ -676,12 +986,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   section: {
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 16,
-    padding: 16,
-    gap: 10,
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 22,
+    padding: 22,
+    gap: 14,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.08,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 14,
+    elevation: 3,
   },
   sectionHeader: {
     flexDirection: "row",
@@ -715,11 +1030,11 @@ const styles = StyleSheet.create({
   },
   suggestionCard: {
     backgroundColor: Colors.palette.surface,
-    borderRadius: 12,
-    padding: 12,
-    gap: 10,
+    borderRadius: 16,
+    padding: 16,
+    gap: 12,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
   },
   suggestionRow: {
     flexDirection: "row",
@@ -745,18 +1060,40 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: 10,
     backgroundColor: Colors.palette.indigo,
-    borderRadius: 16,
-    paddingVertical: 14,
+    borderRadius: 22,
+    paddingVertical: 20,
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.6,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 28,
+    elevation: 10,
   },
   shareBtnText: {
     fontFamily: "Inter_600SemiBold",
+    fontSize: 16,
+    letterSpacing: 0.3,
+    color: Colors.palette.textPrimary,
+  },
+  communityBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: Colors.palette.glassSurface,
+    borderWidth: 1,
+    borderColor: Colors.palette.glassBorder,
+    borderRadius: 16,
+    paddingVertical: 14,
+  },
+  communityBtnText: {
+    fontFamily: "Inter_600SemiBold",
     fontSize: 15,
-    color: "#FFFFFF",
+    color: Colors.palette.indigo,
   },
   nextChallengeCard: {
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderRadius: 16,
     padding: 16,
     gap: 8,
@@ -811,8 +1148,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.palette.indigo + "22",
     borderWidth: 1,
     borderColor: Colors.palette.indigo + "44",
-    borderRadius: 16,
-    paddingVertical: 16,
+    borderRadius: 20,
+    paddingVertical: 18,
   },
   tryAgainText: {
     fontFamily: "Inter_600SemiBold",
@@ -825,13 +1162,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     backgroundColor: Colors.palette.indigo,
-    borderRadius: 16,
-    paddingVertical: 16,
+    borderRadius: 20,
+    paddingVertical: 18,
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.45,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 20,
+    elevation: 8,
   },
   practiceAgainText: {
     fontFamily: "Inter_600SemiBold",
     fontSize: 16,
-    color: "#FFFFFF",
+    color: Colors.palette.textPrimary,
   },
   offscreen: {
     position: "absolute",
@@ -840,3 +1182,4 @@ const styles = StyleSheet.create({
     opacity: 1,
   },
 });
+

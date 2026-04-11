@@ -10,6 +10,7 @@ import type { ScenarioDifficulty } from "./scenarioDifficulty";
 export interface Scenario {
   id: string;
   name: string;
+  slug: string;
   category: string;
   difficulty: ScenarioDifficulty;
   description: string;

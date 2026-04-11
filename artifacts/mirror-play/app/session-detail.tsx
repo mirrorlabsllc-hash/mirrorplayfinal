@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -10,6 +10,7 @@ import {
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import AnimatedPressable from "@/components/AnimatedPressable";
 import MessageBubble from "@/components/MessageBubble";
@@ -82,27 +83,37 @@ export default function SessionDetailScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.container, styles.centered, { paddingTop: topPad }]}>
-        <DetailSkeletonLoader />
-      </View>
+      <LinearGradient
+        colors={[Colors.palette.cosmicDepth, Colors.palette.surface, Colors.palette.cosmicSurface]}
+        style={styles.gradientBg}
+      >
+        <View style={[styles.container, styles.centered, { paddingTop: topPad }]}>
+          <DetailSkeletonLoader />
+        </View>
+      </LinearGradient>
     );
   }
 
   if (error || !session) {
     return (
-      <View style={[styles.container, { paddingTop: topPad }]}>
-        <View style={styles.header}>
-          <AnimatedPressable onPress={() => router.back()} style={styles.backBtn} scaleDown={0.9}>
-            <Feather name="chevron-left" size={22} color={Colors.palette.textPrimary} />
-          </AnimatedPressable>
-          <Text style={styles.headerTitle}>Session Detail</Text>
-          <View style={{ width: 36 }} />
+      <LinearGradient
+        colors={[Colors.palette.cosmicDepth, Colors.palette.surface, Colors.palette.cosmicSurface]}
+        style={styles.gradientBg}
+      >
+        <View style={[styles.container, { paddingTop: topPad }]}>
+          <View style={styles.header}>
+            <AnimatedPressable onPress={() => router.back()} style={styles.backBtn} scaleDown={0.9}>
+              <Feather name="chevron-left" size={22} color={Colors.palette.textPrimary} />
+            </AnimatedPressable>
+            <Text style={styles.headerTitle}>Session Detail</Text>
+            <View style={{ width: 36 }} />
+          </View>
+          <View style={styles.centered}>
+            <Feather name="alert-circle" size={32} color={Colors.palette.textMuted} />
+            <Text style={styles.errorText}>Session not found</Text>
+          </View>
         </View>
-        <View style={styles.centered}>
-          <Feather name="alert-circle" size={32} color={Colors.palette.textMuted} />
-          <Text style={styles.errorText}>Session not found</Text>
-        </View>
-      </View>
+      </LinearGradient>
     );
   }
 
@@ -112,9 +123,9 @@ export default function SessionDetailScreen() {
   const overallNum = fb?.overall
     ? Math.round(fb.overall)
     : fb?.scores
-      ? Math.round((fb.scores.empathy + fb.scores.clarity + fb.scores.defensiveness + fb.scores.effectiveness) / 4)
+      ? Math.round(((fb.scores.empathy ?? 0) + (fb.scores.clarity ?? 0) + (fb.scores.defensiveness ?? 0) + (fb.scores.effectiveness ?? 0)) / 4)
       : 0;
-  const overall = overallNum > 0 ? String(overallNum) : "—";
+  const overall = overallNum > 0 ? String(overallNum) : "\u2014";
   const msgCount = session.messages.filter((m) => m.role === "user").length;
 
   // Extract key insight for share card
@@ -125,7 +136,11 @@ export default function SessionDetailScreen() {
     : (improvements[0]?.message ?? fb?.improvements?.[0] ?? "");
 
   return (
-    <View style={[styles.container, { paddingTop: topPad }]}>
+    <LinearGradient
+      colors={[Colors.palette.cosmicDepth, Colors.palette.surface, Colors.palette.cosmicSurface]}
+      style={styles.gradientBg}
+    >
+      <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.header}>
         <AnimatedPressable onPress={() => router.back()} style={styles.backBtn} scaleDown={0.9}>
           <Feather name="chevron-left" size={22} color={Colors.palette.textPrimary} />
@@ -155,7 +170,7 @@ export default function SessionDetailScreen() {
           <Text style={styles.sectionTitle}>Conversation</Text>
         </View>
 
-        <View style={styles.transcriptCard}>
+            <View style={styles.transcriptCard}>
           {chatMessages.map((msg) => (
             <MessageBubble key={msg.id} message={msg} />
           ))}
@@ -168,12 +183,12 @@ export default function SessionDetailScreen() {
               <Text style={styles.sectionTitle}>Scores</Text>
             </View>
 
-            <View style={styles.scoresRow}>
-              <ScoreRing label="Clarity" value={breakdown.clarity} color={Colors.palette.success} />
-              <ScoreRing label="Control" value={breakdown.emotionalControl} color={Colors.palette.warning} />
-              <ScoreRing label="Assert" value={breakdown.assertiveness} color={Colors.palette.indigo} />
-              <ScoreRing label="Empathy" value={breakdown.empathy} color={Colors.palette.indigoLight} />
-              <ScoreRing label="Effective" value={breakdown.effectiveness} color="#E06CFF" />
+              <View style={styles.scoresRow}>
+              <ScoreRing label="Clarity" value={breakdown.clarity ?? 0} color={Colors.palette.success} />
+              <ScoreRing label="Control" value={breakdown.emotionalControl ?? 0} color={Colors.palette.warning} />
+              <ScoreRing label="Assert" value={breakdown.assertiveness ?? 0} color={Colors.palette.indigo} />
+              <ScoreRing label="Empathy" value={breakdown.empathy ?? 0} color={Colors.palette.indigoLight} />
+              <ScoreRing label="Effective" value={breakdown.effectiveness ?? 0} color={Colors.palette.lavender} />
             </View>
           </>
         ) : fb?.scores ? (
@@ -238,8 +253,8 @@ export default function SessionDetailScreen() {
             </View>
             {fb.suggestions.map((s: any, i: number) => (
               <View key={i} style={styles.quoteItem}>
-                <Text style={[styles.quoteText, { color: Colors.palette.textMuted }]}>❌ "{s.original}"</Text>
-                <Text style={styles.quoteText}>✅ "{s.improved}"</Text>
+                <Text style={[styles.quoteText, { color: Colors.palette.textMuted }]}>{`\u274C "${s.original}"`}</Text>
+                <Text style={styles.quoteText}>{`\u2705 "${s.improved}"`}</Text>
               </View>
             ))}
           </View>
@@ -306,7 +321,8 @@ export default function SessionDetailScreen() {
           </View>
         </View>
       )}
-    </View>
+      </View>
+    </LinearGradient>
   );
 }
 
@@ -315,12 +331,12 @@ function DetailSkeletonLoader() {
     <View style={{ width: "100%", paddingHorizontal: 20, gap: 16 }}>
       <View style={[styles.metaCard, { opacity: 0.5 }]}>
         <View style={{ flex: 1, gap: 8 }}>
-          <View style={{ width: "70%", height: 18, borderRadius: 6, backgroundColor: Colors.palette.slateBorder }} />
-          <View style={{ width: "50%", height: 14, borderRadius: 4, backgroundColor: Colors.palette.slateBorder }} />
+          <View style={{ width: "70%", height: 18, borderRadius: 6, backgroundColor: Colors.palette.glassSurface }} />
+          <View style={{ width: "50%", height: 14, borderRadius: 4, backgroundColor: Colors.palette.glassSurface }} />
         </View>
-        <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: Colors.palette.slateBorder }} />
+        <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: Colors.palette.glassSurface }} />
       </View>
-      <View style={{ opacity: 0.5, backgroundColor: Colors.palette.slateCard, borderRadius: 20, height: 200, borderWidth: 1, borderColor: Colors.palette.slateBorder }} />
+      <View style={{ opacity: 0.5, backgroundColor: `${Colors.palette.glassSurface}D8`, borderRadius: 20, height: 200, borderWidth: 1, borderColor: Colors.palette.glassBorder }} />
     </View>
   );
 }
@@ -353,9 +369,12 @@ function FeedbackSection({
 }
 
 const styles = StyleSheet.create({
+  gradientBg: {
+    flex: 1,
+  },
   container: {
     flex: 1,
-    backgroundColor: Colors.palette.surface,
+    backgroundColor: "transparent",
   },
   centered: {
     flex: 1,
@@ -370,7 +389,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.palette.slateBorder,
+    borderBottomColor: Colors.palette.glassBorder,
+    backgroundColor: Colors.palette.glassSurface,
+    marginHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.palette.glassBorder,
+    marginTop: 8,
   },
   backBtn: {
     width: 36,
@@ -393,14 +418,14 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   metaCard: {
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderRadius: 20,
     padding: 20,
     flexDirection: "row",
     alignItems: "center",
     gap: 16,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
   },
   metaLeft: {
     flex: 1,
@@ -452,27 +477,27 @@ const styles = StyleSheet.create({
     color: Colors.palette.textPrimary,
   },
   transcriptCard: {
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderRadius: 20,
     paddingVertical: 8,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
   },
   scoresRow: {
     flexDirection: "row",
     justifyContent: "space-around",
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderRadius: 20,
     padding: 20,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
   },
   summaryCard: {
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
     borderLeftWidth: 3,
     borderLeftColor: Colors.palette.indigo,
   },
@@ -483,12 +508,12 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   section: {
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: Colors.palette.glassSurface,
     borderRadius: 16,
     padding: 16,
     gap: 10,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
   },
   bulletItem: {
     flexDirection: "row",
@@ -510,11 +535,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   quoteItem: {
-    backgroundColor: Colors.palette.surface,
+    backgroundColor: `${Colors.palette.glassSurface}CC`,
     borderRadius: 10,
     padding: 12,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
   },
   quoteText: {
     fontFamily: "Inter_400Regular",
@@ -532,11 +557,16 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     paddingVertical: 14,
     marginTop: 8,
+    shadowColor: "#000",
+    shadowOpacity: 0.22,
+    shadowOffset: { width: 0, height: 10 },
+    shadowRadius: 16,
+    elevation: 6,
   },
   shareBtnText: {
     fontFamily: "Inter_600SemiBold",
     fontSize: 15,
-    color: "#FFFFFF",
+    color: Colors.palette.textPrimary,
   },
   offscreen: {
     position: "absolute",
@@ -555,6 +585,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     paddingVertical: 16,
     marginTop: 8,
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 10,
+    elevation: 3,
   },
   tryAgainText: {
     fontFamily: "Inter_600SemiBold",
@@ -562,3 +597,5 @@ const styles = StyleSheet.create({
     color: Colors.palette.indigo,
   },
 });
+
+

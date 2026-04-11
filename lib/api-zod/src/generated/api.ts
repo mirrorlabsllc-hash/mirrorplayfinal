@@ -21,6 +21,7 @@ export const HealthCheckResponse = zod.object({
 export const ListScenariosResponseItem = zod.object({
   id: zod.string(),
   name: zod.string(),
+  slug: zod.string(),
   category: zod.string(),
   difficulty: zod.enum(["easy", "medium", "hard"]),
   description: zod.string(),
@@ -32,89 +33,109 @@ export const ListScenariosResponseItem = zod.object({
 export const ListScenariosResponse = zod.array(ListScenariosResponseItem);
 
 /**
- * @summary List saved sessions
+ * @summary Get next recommended scenario
  */
-export const ListSessionsResponseItem = zod.object({
-  id: zod.string(),
-  scenarioId: zod.string(),
-  scenarioName: zod.string(),
-  messages: zod.array(
-    zod.object({
-      role: zod.enum(["user", "assistant"]),
-      content: zod.string(),
-    }),
-  ),
-  feedback: zod.object({
-    scores: zod.object({
-      empathy: zod.number(),
-      clarity: zod.number(),
-      defensiveness: zod.number(),
-      effectiveness: zod.number(),
-    }),
-    strengths: zod.array(zod.string()),
-    improvements: zod.array(zod.string()),
-    suggestedResponses: zod.array(zod.string()),
-    summary: zod.string(),
-  }),
-  createdAt: zod.date(),
+export const GetNextChallengeQueryParams = zod.object({
+  completedScenarioId: zod.coerce.string().optional(),
 });
-export const ListSessionsResponse = zod.array(ListSessionsResponseItem);
 
-/**
- * @summary Save a completed session
- */
-export const SaveSessionBody = zod.object({
-  scenarioId: zod.string(),
-  messages: zod.array(
-    zod.object({
-      role: zod.enum(["user", "assistant"]),
-      content: zod.string(),
-    }),
-  ),
-  feedback: zod.object({
-    scores: zod.object({
-      empathy: zod.number(),
-      clarity: zod.number(),
-      defensiveness: zod.number(),
-      effectiveness: zod.number(),
-    }),
-    strengths: zod.array(zod.string()),
-    improvements: zod.array(zod.string()),
-    suggestedResponses: zod.array(zod.string()),
-    summary: zod.string(),
-  }),
+export const GetNextChallengeResponse = zod.object({
+  suggestion: zod
+    .object({
+      id: zod.string(),
+      slug: zod.string(),
+      title: zod.string(),
+      name: zod.string().optional(),
+      category: zod.string(),
+      difficulty: zod.string(),
+      description: zod.string(),
+    })
+    .optional(),
+  isHarder: zod.boolean(),
 });
 
 /**
- * @summary Get a saved session
+ * @summary Get remaining free meta session capacity
  */
-export const GetSessionParams = zod.object({
-  id: zod.coerce.string(),
+export const GetDailyLimitResponse = zod.object({
+  sessionsUsed: zod.number(),
+  sessionsLimit: zod.number().optional(),
+  isPremium: zod.boolean(),
 });
 
-export const GetSessionResponse = zod.object({
-  id: zod.string(),
-  scenarioId: zod.string(),
-  scenarioName: zod.string(),
-  messages: zod.array(
+/**
+ * @summary Get mirror-play profile and achievements
+ */
+export const GetProfileResponse = zod.object({
+  xp: zod.number(),
+  level: zod.number(),
+  currentLevelXp: zod.number(),
+  nextLevelXp: zod.number(),
+  currentStreak: zod.number(),
+  longestStreak: zod.number(),
+  totalSessions: zod.number(),
+  subscriptionTier: zod.string(),
+  dailySessionsUsed: zod.number(),
+  dailySessionsLimit: zod.number().nullish(),
+  isPremium: zod.boolean(),
+  onboardingCompletedAt: zod.string().nullish(),
+  shouldRepromptOnboarding: zod.boolean(),
+  breakdownArea: zod.string(),
+  focusArea: zod.string(),
+  intensity: zod.string(),
+  note: zod.string().nullish(),
+  achievements: zod.array(
     zod.object({
-      role: zod.enum(["user", "assistant"]),
-      content: zod.string(),
+      id: zod.string(),
+      title: zod.string(),
+      description: zod.string(),
+      target: zod.number(),
+      rewardXp: zod.number(),
+      earned: zod.boolean(),
     }),
   ),
-  feedback: zod.object({
-    scores: zod.object({
-      empathy: zod.number(),
-      clarity: zod.number(),
-      defensiveness: zod.number(),
-      effectiveness: zod.number(),
+});
+
+/**
+ * @summary Save onboarding and training preferences
+ */
+export const SetProfilePreferencesBody = zod.object({
+  onboardingCompletedAt: zod.string().nullish(),
+  shouldRepromptOnboarding: zod.boolean(),
+  breakdownArea: zod.string(),
+  focusArea: zod.string(),
+  intensity: zod.string(),
+  note: zod.string().nullish(),
+});
+
+export const SetProfilePreferencesResponse = zod.object({
+  xp: zod.number(),
+  level: zod.number(),
+  currentLevelXp: zod.number(),
+  nextLevelXp: zod.number(),
+  currentStreak: zod.number(),
+  longestStreak: zod.number(),
+  totalSessions: zod.number(),
+  subscriptionTier: zod.string(),
+  dailySessionsUsed: zod.number(),
+  dailySessionsLimit: zod.number().nullish(),
+  isPremium: zod.boolean(),
+  onboardingCompletedAt: zod.string().nullish(),
+  shouldRepromptOnboarding: zod.boolean(),
+  breakdownArea: zod.string(),
+  focusArea: zod.string(),
+  intensity: zod.string(),
+  note: zod.string().nullish(),
+  achievements: zod.array(
+    zod.object({
+      id: zod.string(),
+      title: zod.string(),
+      description: zod.string(),
+      target: zod.number(),
+      rewardXp: zod.number(),
+      earned: zod.boolean(),
     }),
-    strengths: zod.array(zod.string()),
-    improvements: zod.array(zod.string()),
-    suggestedResponses: zod.array(zod.string()),
-    summary: zod.string(),
-  }),
-  createdAt: zod.date(),
+  ),
 });
 
 /**
@@ -128,6 +149,8 @@ export const ChatWithPersonaBody = zod.object({
       content: zod.string(),
     }),
   ),
+  sessionId: zod.string().optional(),
+  idempotencyKey: zod.string().optional(),
 });
 
 /**
@@ -144,14 +167,179 @@ export const GenerateFeedbackBody = zod.object({
 });
 
 export const GenerateFeedbackResponse = zod.object({
-  scores: zod.object({
-    empathy: zod.number(),
-    clarity: zod.number(),
-    defensiveness: zod.number(),
-    effectiveness: zod.number(),
+  overall: zod.number().optional(),
+  breakdown: zod
+    .object({
+      clarity: zod.number(),
+      emotionalControl: zod.number(),
+      assertiveness: zod.number(),
+      empathy: zod.number(),
+      effectiveness: zod.number(),
+    })
+    .optional(),
+  feedback: zod
+    .array(
+      zod.object({
+        type: zod.enum(["positive", "improvement"]),
+        message: zod.string(),
+      }),
+    )
+    .optional(),
+  suggestions: zod
+    .array(
+      zod.object({
+        original: zod.string(),
+        improved: zod.string(),
+      }),
+    )
+    .optional(),
+  summary: zod.string().optional(),
+  focusTip: zod.string().optional(),
+});
+
+/**
+ * @summary List saved sessions
+ */
+export const ListSessionsResponseItem = zod.object({
+  id: zod.string(),
+  scenarioId: zod.string(),
+  scenario_name: zod.string(),
+  status: zod.enum(["active", "completed", "abandoned"]),
+  last_meta: zod.object({}).passthrough().optional(),
+  created_at: zod.date().optional(),
+  completed_at: zod.date().nullish(),
+  last_message_preview: zod.string().nullish(),
+});
+export const ListSessionsResponse = zod.array(ListSessionsResponseItem);
+
+/**
+ * @summary Save a completed session
+ */
+export const SaveSessionBody = zod.object({
+  scenarioId: zod.string(),
+  messages: zod.array(
+    zod.object({
+      role: zod.enum(["user", "assistant"]),
+      content: zod.string(),
+    }),
+  ),
+  feedback: zod.object({
+    overall: zod.number().optional(),
+    breakdown: zod
+      .object({
+        clarity: zod.number(),
+        emotionalControl: zod.number(),
+        assertiveness: zod.number(),
+        empathy: zod.number(),
+        effectiveness: zod.number(),
+      })
+      .optional(),
+    feedback: zod
+      .array(
+        zod.object({
+          type: zod.enum(["positive", "improvement"]),
+          message: zod.string(),
+        }),
+      )
+      .optional(),
+    suggestions: zod
+      .array(
+        zod.object({
+          original: zod.string(),
+          improved: zod.string(),
+        }),
+      )
+      .optional(),
+    summary: zod.string().optional(),
+    focusTip: zod.string().optional(),
   }),
-  strengths: zod.array(zod.string()),
-  improvements: zod.array(zod.string()),
-  suggestedResponses: zod.array(zod.string()),
-  summary: zod.string(),
+  sessionId: zod.string().optional(),
+});
+
+/**
+ * @summary Get a saved session
+ */
+export const GetSessionParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetSessionResponse = zod.object({
+  id: zod.string().optional(),
+  scenarioId: zod.string().optional(),
+  status: zod.enum(["active", "completed", "abandoned"]).optional(),
+  emotionalState: zod
+    .object({
+      trust: zod.number().optional(),
+      defensiveness: zod.number().optional(),
+      openness: zod.number().optional(),
+      frustration: zod.number().optional(),
+      respect: zod.number().optional(),
+      patience: zod.number().optional(),
+      relationshipTrend: zod.number().optional(),
+    })
+    .optional(),
+  topics: zod.array(zod.record(zod.string(), zod.unknown())).optional(),
+  history: zod
+    .array(
+      zod.object({
+        role: zod.enum(["user", "assistant"]),
+        content: zod.string(),
+      }),
+    )
+    .optional(),
+  lastMeta: zod.record(zod.string(), zod.unknown()).optional(),
+  createdAt: zod.date().optional(),
+  updatedAt: zod.date().optional(),
+  completedAt: zod.date().nullish(),
+});
+
+/**
+ * @summary Aggregate stats for completed sessions
+ */
+export const GetStatsResponse = zod.object({
+  sessionsCompleted: zod.number().optional(),
+  averageClarity: zod.number().optional(),
+  averageEmotionalControl: zod.number().optional(),
+  averageAssertiveness: zod.number().optional(),
+  averageEmpathy: zod.number().optional(),
+  averageEffectiveness: zod.number().optional(),
+  lastBreakdown: zod
+    .object({
+      clarity: zod.number(),
+      emotionalControl: zod.number(),
+      assertiveness: zod.number(),
+      empathy: zod.number(),
+      effectiveness: zod.number(),
+    })
+    .optional(),
+  previousBreakdown: zod
+    .object({
+      clarity: zod.number(),
+      emotionalControl: zod.number(),
+      assertiveness: zod.number(),
+      empathy: zod.number(),
+      effectiveness: zod.number(),
+    })
+    .optional(),
+});
+
+/**
+ * @summary Upgrade account tier
+ */
+export const UpgradeBody = zod.object({
+  tier: zod.enum(["pro_monthly", "pro_yearly"]),
+  receiptToken: zod.string().optional(),
+  platform: zod.string().optional(),
+});
+
+export const UpgradeResponse = zod.object({
+  success: zod.boolean(),
+  tier: zod.string(),
+});
+
+/**
+ * @summary Restore subscription state from Entitlements
+ */
+export const RestoreResponse = zod.object({
+  success: zod.boolean(),
 });

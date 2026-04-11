@@ -1,6 +1,7 @@
 import { supabase } from "./supabase";
 
 const originalFetch = window.fetch.bind(window);
+const configuredApiBase = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, "");
 
 /**
  * Intercepts fetch calls to `/api/` routes and injects the Supabase
@@ -23,13 +24,18 @@ window.fetch = async (
       data: { session },
     } = await supabase.auth.getSession();
 
+    const requestInput =
+      configuredApiBase != null && configuredApiBase.length > 0 ? `${configuredApiBase}${url}` : input;
+
     if (session?.access_token) {
       const headers = new Headers(init?.headers);
       if (!headers.has("Authorization")) {
         headers.set("Authorization", `Bearer ${session.access_token}`);
       }
-      return originalFetch(input, { ...init, headers });
+      return originalFetch(requestInput, { ...init, headers });
     }
+
+    return originalFetch(requestInput, init);
   }
 
   return originalFetch(input, init);

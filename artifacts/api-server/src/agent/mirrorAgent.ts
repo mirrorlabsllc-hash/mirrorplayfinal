@@ -50,12 +50,22 @@ export interface ChatPrep {
   topics: JsonArray;
   topicStore: TopicStore;
   historyForLLM: Array<{ role: "user" | "assistant"; content: string }>;
-  metaBase: JsonObject;
   responseDelayMs: number;
 }
 
 export interface FeedbackResult {
   feedback: JsonObject;
+}
+
+export interface ChatMetaPreview {
+  toneBand: string;
+  topicCount: number;
+  sampleInsight: string;
+  scoreBucket: "calm" | "steady" | "tense" | "volatile";
+  relationshipTrend?: number;
+  trustHint?: number;
+  topicSample?: unknown[];
+  stateTrend?: number;
 }
 
 export interface ScenarioUnlock {
@@ -83,6 +93,34 @@ export function buildChatMeta(
     toneBand: getIntensityBand(state as any),
     timestamp: new Date().toISOString(),
     ...extra,
+  };
+}
+
+export function buildChatMetaPreview(state: JsonObject, topics: TopicStore): ChatMetaPreview {
+  const toneBand = getIntensityBand(state as any);
+  const relationshipTrend = (state as any).relationshipTrend as number | undefined;
+  const trust = (state as any).trust as number | undefined;
+  const sampleInsight =
+    relationshipTrend == null
+      ? `Tone remains balanced around ${toneBand.toLowerCase()}.`
+      : relationshipTrend >= 0
+      ? "Agent trust is improving. Keep your boundary + calm tone."
+      : "Escalation is rising. A more measured response will help next time.";
+
+  return {
+    toneBand,
+    topicCount: topics.length,
+    sampleInsight,
+    trustHint: trust == null ? undefined : Math.round(trust),
+    topicSample: Array.isArray(topics) ? topics.slice(0, 3) : [],
+    stateTrend: relationshipTrend == null ? undefined : Math.round(relationshipTrend),
+    scoreBucket: toneBand === "calm"
+      ? "calm"
+      : toneBand === "guarded"
+      ? "steady"
+      : toneBand === "frustrated"
+      ? "tense"
+      : "volatile",
   };
 }
 
@@ -183,14 +221,12 @@ export async function prepareChatTurn(params: {
     band,
   );
 
-  const metaBase = buildChatMeta(scenario.slug, turnCount, updatedState, updatedTopics, {
-    responseType: "chunk",
-  });
-
-  const historyForLLM = [
+  const MAX_HISTORY_TURNS = 40;
+  const fullHistory = [
     ...(session.history as any as Array<{ role: "user" | "assistant"; content: string }>),
     ...(latestUserMessage ? [{ role: "user" as const, content: latestUserMessage }] : []),
   ];
+  const historyForLLM = fullHistory.slice(-MAX_HISTORY_TURNS);
 
   return {
     session,
@@ -202,7 +238,6 @@ export async function prepareChatTurn(params: {
     topics: updatedTopics as unknown as JsonArray,
     topicStore: updatedTopics,
     historyForLLM,
-    metaBase,
     responseDelayMs: calculateResponseDelay(updatedState as any),
   };
 }
@@ -213,7 +248,8 @@ export async function finishChatTurn(params: {
   assistantResponse: string;
   updatedState: JsonObject;
   updatedTopics: JsonArray;
-  meta: JsonObject;
+  meta?: JsonObject;
+  lastMeta?: JsonObject;
   history: JsonArray;
   idempotencyKey?: string;
 }) {
@@ -223,7 +259,7 @@ export async function finishChatTurn(params: {
     assistantResponse: params.assistantResponse,
     updatedState: params.updatedState,
     updatedTopics: params.updatedTopics,
-    meta: params.meta,
+    ...(params.meta ? { meta: params.meta } : {}),
     idempotencyKey: params.idempotencyKey,
   });
 
@@ -232,7 +268,7 @@ export async function finishChatTurn(params: {
     emotionalState: params.updatedState,
     topics: params.updatedTopics,
     history: params.history,
-    lastMeta: params.meta,
+    ...(params.lastMeta ? { lastMeta: params.lastMeta } : {}),
   });
 }
 
@@ -288,17 +324,33 @@ Be specific, honest, and constructive. Reference actual lines from the conversat
     if (!openai) {
       return { feedback: fallbackFeedback };
     }
-    const completion = await openai.chat.completions.create({
-      model: "gpt-5.2",
-      max_completion_tokens: 8192,
-      messages: [{ role: "user", content: feedbackPrompt }],
-      temperature: 0.3,
-    });
-    const rawContent = completion.choices[0]?.message?.content || "{}";
-    const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
-    const parsed = jsonMatch ? JSON.parse(jsonMatch[0]) : null;
 
-    if (!parsed) return { feedback: fallbackFeedback };
+    let completion: OpenAI.Chat.Completions.ChatCompletion | null = null;
+    const maxRetries = 2;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        completion = await openai.chat.completions.create({
+          model: "gpt-5.2",
+          max_completion_tokens: 2048,
+          messages: [{ role: "user", content: feedbackPrompt }],
+          temperature: 0.3,
+          response_format: { type: "json_object" },
+        });
+        break;
+      } catch (err: unknown) {
+        const status = (err as { status?: number }).status;
+        const retryable = status === 429 || status === 500 || status === 503;
+        if (retryable && attempt < maxRetries) {
+          const delayMs = Math.min(1000 * 2 ** attempt, 4000);
+          await new Promise((r) => setTimeout(r, delayMs));
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    const rawContent = completion?.choices[0]?.message?.content || "{}";
+    const parsed = JSON.parse(rawContent);
 
     const clamp = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
 
@@ -531,7 +583,7 @@ ${scenario.personaPrompt}`;
 export async function getScenariosWithUnlock(userId: string): Promise<ScenarioUnlock> {
   const list = await getScenarios();
   const stats = await countCompletedSessions(userId);
-  const unlockedScenarioIds = computeUnlockedIds(list, stats.completedScenarioIds, stats.totalCompleted);
+  const unlockedScenarioIds = computeUnlockedIds(list, stats.completedScenarioIds);
   return {
     scenarios: list,
     completedScenarioIds: stats.completedScenarioIds,
@@ -543,7 +595,6 @@ export async function getScenariosWithUnlock(userId: string): Promise<ScenarioUn
 export function computeUnlockedIds(
   scenariosList: ScenarioRecord[],
   completedIds: string[],
-  totalSessionsCount: number,
 ): string[] {
   const completedByDifficulty: Record<string, number> = { easy: 0, medium: 0, hard: 0 };
   for (const id of completedIds) {
@@ -552,7 +603,7 @@ export function computeUnlockedIds(
   }
   const totalCompleted = completedIds.length;
   const mediumUnlocked = totalCompleted >= 1;
-  const hardUnlocked = completedByDifficulty.medium >= 1 || totalSessionsCount >= 3;
+  const hardUnlocked = completedByDifficulty.medium >= 1 || totalCompleted >= 3;
 
   const unlocked: string[] = [];
   for (const s of scenariosList) {
@@ -568,8 +619,9 @@ export function computeUnlockedIds(
 }
 
 export async function getNextChallenge(userId: string, completedScenarioId?: string) {
-  const { scenarios: list, completedScenarioIds } = await getScenariosWithUnlock(userId);
+  const { scenarios: list, completedScenarioIds, unlockedScenarioIds } = await getScenariosWithUnlock(userId);
   const completedSet = new Set(completedScenarioIds);
+  const unlockedSet = new Set(unlockedScenarioIds);
   const completedScenario = list.find((s) => s.slug === completedScenarioId);
   const completedDiff = completedScenario
     ? DIFFICULTY_ORDER[completedScenario.difficulty] ?? 0
@@ -578,6 +630,7 @@ export async function getNextChallenge(userId: string, completedScenarioId?: str
   const candidates = list.filter(
     (s) =>
       !completedSet.has(s.slug) &&
+      unlockedSet.has(s.slug) &&
       (DIFFICULTY_ORDER[s.difficulty] ?? 0) >= completedDiff,
   );
 
@@ -621,7 +674,7 @@ export async function completeSession(params: {
   history: JsonArray;
   lastMeta: JsonObject;
   feedback: JsonObject;
-}) {
+}): Promise<{ profileUpdateError?: string }> {
   await repoCompleteSession(params);
 
   // Update cross-session emotional memory
@@ -639,7 +692,10 @@ export async function completeSession(params: {
       .update(mirrorPlayProfiles)
       .set({ profile: updatedProfile as unknown as JsonObject, updatedAt: new Date() })
       .where(eq(mirrorPlayProfiles.userId, params.userId));
+
+    return {};
   } catch (err) {
     console.error("Failed to update emotional profile (non-blocking):", err);
+    return { profileUpdateError: String(err) };
   }
 }

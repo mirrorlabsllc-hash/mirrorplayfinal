@@ -25,6 +25,8 @@ export const mirrorPlayProfiles = pgTable("mirror_play_profiles", {
   dailySessionsToday: integer("daily_sessions_today").notNull().default(0),
   dailySessionsDate: date("daily_sessions_date"),
   totalSessions: integer("total_sessions").notNull().default(0),
+  dailyMetaInsightsToday: integer("daily_meta_insights_today").notNull().default(0),
+  dailyMetaInsightsDate: date("daily_meta_insights_date"),
   achievements: jsonb("achievements")
     .$type<string[]>()
     .notNull()

@@ -8,6 +8,7 @@ import {
   getNextChallenge,
   completeSession as agentCompleteSession,
   buildChatMeta,
+  buildChatMetaPreview,
   getOpenAIClient,
 } from "../agent/mirrorAgent";
 import { getSession, getScenarioBySlug, listSessions, buildLastMessagePreview, createSession, getScenarios } from "../agent/repo";
@@ -16,6 +17,8 @@ import { type JsonArray, type JsonObject } from "@workspace/db";
 import {
   getOrCreateProfile,
   checkDailyLimit,
+  checkMetaAccess,
+  consumeMetaCredit,
   rewardSessionComplete,
   ACHIEVEMENTS,
   levelFromXp,
@@ -27,8 +30,17 @@ import {
   updateStats,
   type ScoreBreakdown,
 } from "../lib/user-stats";
+import {
+  buildStoredProfilePreferences,
+  parseStoredProfilePreferences,
+  profilePreferencesInputSchema,
+} from "../lib/profile-preferences";
+import { db, mirrorPlayProfiles } from "@workspace/db";
+import { eq } from "drizzle-orm";
 
 const router: IRouter = Router();
+
+type MetaDisabledReason = "premium_required" | "free_meta_limit_reached" | null;
 
 type ChatSsePayload = {
   sessionId: string;
@@ -36,10 +48,44 @@ type ChatSsePayload = {
   updatedState?: JsonObject;
   updatedTopics?: JsonArray;
   meta?: JsonObject;
+  metaEnabled?: boolean;
+  metaDisabledReason?: MetaDisabledReason;
+  metaPreview?: JsonObject;
 };
 
 const writeSse = (res: Response, payload: ChatSsePayload): void => {
   res.write(`data: ${JSON.stringify(payload)}\n\n`);
+};
+
+const buildProfileResponse = (profile: Awaited<ReturnType<typeof getOrCreateProfile>>) => {
+  const lvl = levelFromXp(profile.xp);
+  const dailyLimit = checkDailyLimit(profile);
+  const earnedIds = new Set(profile.achievements as string[]);
+  const preferences = parseStoredProfilePreferences(profile);
+
+  return {
+    xp: profile.xp,
+    level: lvl.level,
+    currentLevelXp: lvl.currentLevelXp,
+    nextLevelXp: lvl.nextLevelXp,
+    currentStreak: profile.currentStreak,
+    longestStreak: profile.longestStreak,
+    totalSessions: profile.totalSessions,
+    subscriptionTier: profile.subscriptionTier,
+    dailySessionsUsed: dailyLimit.sessionsUsed,
+    dailySessionsLimit: dailyLimit.isPremium ? null : dailyLimit.sessionsLimit,
+    isPremium: dailyLimit.isPremium,
+    onboardingCompletedAt: preferences.onboardingCompletedAt,
+    shouldRepromptOnboarding: preferences.shouldRepromptOnboarding,
+    breakdownArea: preferences.breakdownArea,
+    focusArea: preferences.focusArea,
+    intensity: preferences.intensity,
+    note: preferences.note,
+    achievements: ACHIEVEMENTS.map((a) => ({
+      ...a,
+      earned: earnedIds.has(a.id),
+    })),
+  };
 };
 
 router.get("/mirror-play/scenarios", requireSupabaseUser, async (req: Request, res: Response) => {
@@ -75,10 +121,42 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: Request, res: 
     return;
   }
 
-  // ── Server-side daily limit enforcement ──────────────────────
-  // Only enforce on new sessions (first message), not continuation turns
+  if (sessionId) {
+    const existingSession = await getSession(sessionId, userId);
+    if (!existingSession) {
+      res.status(404).json({
+        error: "not_found",
+        code: "SESSION_NOT_FOUND",
+      });
+      return;
+    }
+    if (existingSession.scenarioId !== scenarioId) {
+      res.status(409).json({
+        error: "scenario_mismatch",
+        code: "SCENARIO_MISMATCH",
+        requestedScenarioId: scenarioId,
+        sessionScenarioId: existingSession.scenarioId,
+      });
+      return;
+    }
+  }
+
+  const profile = await getOrCreateProfile(userId);
+  const metaAccess = checkMetaAccess(profile);
+  const metaEnabled = metaAccess.metaEnabled;
+  let lockedPreview: JsonObject | undefined;
+  const writeUnlockedMetaState = (meta: JsonObject) => ({
+    metaEnabled: true as const,
+    meta,
+    metaDisabledReason: null,
+  });
+  const writeLockedMetaState = () => ({
+    metaEnabled: false,
+    metaDisabledReason: metaAccess.metaDisabledReason,
+    ...(lockedPreview ? { metaPreview: lockedPreview } : {}),
+  });
+
   if (!sessionId) {
-    const profile = await getOrCreateProfile(userId);
     const dailyLimit = checkDailyLimit(profile);
     if (!dailyLimit.allowed) {
       res.status(429).json({
@@ -100,6 +178,11 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: Request, res: 
       idempotencyKey,
     });
 
+    const prepLockedPreview = metaEnabled
+      ? undefined
+      : (buildChatMetaPreview(prep.state, prep.topicStore) as unknown as JsonObject);
+    lockedPreview = prepLockedPreview;
+
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache, no-transform");
     res.setHeader("X-Accel-Buffering", "no");
@@ -107,22 +190,35 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: Request, res: 
 
     writeSse(res, { sessionId: prep.session.id });
 
-    await new Promise((resolve) => setTimeout(resolve, prep.responseDelayMs));
-
     const openai = getOpenAIClient();
     if (!openai) {
       const fallbackResponse =
         "AI is not configured right now. Please add an OpenAI API key.";
-      const meta = buildChatMeta(scenarioId, prep.turnNumber, prep.state, prep.topicStore, {
-        responseType: "error",
-      });
+      const fallbackPayload =
+        metaEnabled
+          ? writeUnlockedMetaState(
+              buildChatMeta(scenarioId, prep.turnNumber, prep.state, prep.topicStore, {
+                responseType: "error",
+              }),
+            )
+          : writeLockedMetaState();
+
       writeSse(res, {
         sessionId: prep.session.id,
         response: fallbackResponse,
         updatedState: prep.state,
         updatedTopics: prep.topics,
-        meta,
+        ...fallbackPayload,
       });
+
+      if (metaEnabled && profile.subscriptionTier === "free") {
+        try {
+          await consumeMetaCredit(userId);
+        } catch (err) {
+          console.warn("Failed to consume free live meta credit (fallback path)", err);
+        }
+      }
+
       res.write("data: [DONE]\n\n");
       res.end();
       return;
@@ -134,8 +230,8 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: Request, res: 
     ];
 
     const stream = await openai.chat.completions.create({
-      model: "gpt-5.2",
-      max_completion_tokens: 8192,
+      model: "gpt-5.2-mini",
+      max_completion_tokens: 700,
       messages: chatMessages,
       stream: true,
     });
@@ -145,39 +241,85 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: Request, res: 
 
     for await (const chunk of stream) {
       const content = chunk.choices[0]?.delta?.content || "";
-      if (content) {
-        assistantResponse += content;
-        const meta = buildChatMeta(
-          scenarioId,
-          prep.turnNumber,
-          prep.state,
-          prep.topicStore,
-          { responseType: "chunk" },
-        );
-        writeSse(res, {
-          sessionId: prep.session.id,
-          response: content,
-          updatedState: prep.state,
-          updatedTopics: prep.topics,
-          meta,
-        });
-      }
+      if (!content) continue;
+
+      assistantResponse += content;
+      const chunkPayload =
+        metaEnabled
+          ? writeUnlockedMetaState(
+              buildChatMeta(
+                scenarioId,
+                prep.turnNumber,
+                prep.state,
+                prep.topicStore,
+                { responseType: "chunk" },
+              ),
+            )
+          : writeLockedMetaState();
+
+      writeSse(res, {
+        sessionId: prep.session.id,
+        response: content,
+        updatedState: prep.state,
+        updatedTopics: prep.topics,
+        ...chunkPayload,
+      });
     }
 
     const latencyMs = Date.now() - start;
-    const finalMeta = buildChatMeta(
-      scenarioId,
-      prep.turnNumber,
-      prep.state,
-      prep.topicStore,
-      { responseType: "turn-complete", latencyMs },
-    );
-    const finalMetaWithSnapshot = {
-      ...(prep.session.lastMeta as JsonObject),
-      ...finalMeta,
-    } as JsonObject;
 
-    const updatedHistory: JsonArray = [
+    if (metaEnabled) {
+      const finalMeta = buildChatMeta(
+        scenarioId,
+        prep.turnNumber,
+        prep.state,
+        prep.topicStore,
+        { responseType: "turn-complete", latencyMs },
+      );
+      const finalMetaWithSnapshot = {
+        ...(prep.session.lastMeta as JsonObject),
+        ...(finalMeta as JsonObject),
+      } as JsonObject;
+
+      if (profile.subscriptionTier === "free") {
+        try {
+          await consumeMetaCredit(userId);
+        } catch (err) {
+          console.warn("Failed to consume free live meta credit", err);
+        }
+      }
+
+      const updatedHistory: JsonArray = [
+        ...(prep.session.history as JsonArray),
+        { role: "user", content: messages[messages.length - 1]?.content ?? "" },
+        { role: "assistant", content: assistantResponse },
+      ] as JsonArray;
+
+      await finishChatTurn({
+        sessionId: prep.session.id,
+        turnNumber: prep.turnNumber,
+        assistantResponse,
+        updatedState: prep.state,
+        updatedTopics: prep.topics,
+        meta: finalMetaWithSnapshot,
+        lastMeta: finalMetaWithSnapshot,
+        history: updatedHistory,
+        idempotencyKey,
+      });
+
+      writeSse(res, {
+        sessionId: prep.session.id,
+        response: "",
+        updatedState: prep.state,
+        updatedTopics: prep.topics,
+        ...writeUnlockedMetaState(finalMetaWithSnapshot),
+      });
+      res.write("data: [DONE]\n\n");
+      res.end();
+      return;
+    }
+
+    const lockedHistory: JsonArray = [
       ...(prep.session.history as JsonArray),
       { role: "user", content: messages[messages.length - 1]?.content ?? "" },
       { role: "assistant", content: assistantResponse },
@@ -189,8 +331,7 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: Request, res: 
       assistantResponse,
       updatedState: prep.state,
       updatedTopics: prep.topics,
-      meta: finalMetaWithSnapshot,
-      history: updatedHistory,
+      history: lockedHistory,
       idempotencyKey,
     });
 
@@ -199,7 +340,7 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: Request, res: 
       response: "",
       updatedState: prep.state,
       updatedTopics: prep.topics,
-      meta: finalMetaWithSnapshot,
+      ...writeLockedMetaState(),
     });
     res.write("data: [DONE]\n\n");
     res.end();
@@ -211,7 +352,15 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: Request, res: 
         response: "...",
         updatedState: {},
         updatedTopics: [],
-        meta: { responseType: "error", error: error instanceof Error ? error.message : "unknown" },
+        ...(metaEnabled
+          ? {
+              meta: {
+                responseType: "error",
+                error: error instanceof Error ? error.message : "unknown",
+              },
+              metaEnabled: true,
+            }
+          : writeLockedMetaState()),
       })}\n\n`,
     );
     res.write("data: [DONE]\n\n");
@@ -228,6 +377,18 @@ router.post("/mirror-play/feedback", requireSupabaseUser, async (req: Request, r
 
   if (!scenarioId || !Array.isArray(messages)) {
     res.status(400).json({ error: "invalid_request" });
+    return;
+  }
+
+  const profile = await getOrCreateProfile(userId);
+  const dailyLimit = checkDailyLimit(profile);
+  if (!dailyLimit.allowed) {
+    res.status(429).json({
+      error: "daily_limit_reached",
+      code: "DAILY_LIMIT",
+      sessionsUsed: dailyLimit.sessionsUsed,
+      sessionsLimit: dailyLimit.sessionsLimit,
+    });
     return;
   }
 
@@ -373,7 +534,7 @@ router.get("/mirror-play/stats", requireSupabaseUser, async (req: Request, res: 
 
   const completed = sessions.filter((s) => s.status === "completed");
   if (completed.length === 0) {
-    res.json(null);
+    res.json({});
     return;
   }
 
@@ -387,7 +548,7 @@ router.get("/mirror-play/stats", requireSupabaseUser, async (req: Request, res: 
   }
 
   if (stats.sessionsCompleted === 0) {
-    res.json(null);
+    res.json({});
     return;
   }
 
@@ -407,28 +568,54 @@ router.get("/mirror-play/stats", requireSupabaseUser, async (req: Request, res: 
 
 router.get("/mirror-play/profile", requireSupabaseUser, async (req: Request, res: Response) => {
   const userId = (req as Request & { userId?: string }).userId!;
-  const profile = await getOrCreateProfile(userId);
-  const lvl = levelFromXp(profile.xp);
-  const dailyLimit = checkDailyLimit(profile);
-  const earnedIds = new Set(profile.achievements as string[]);
+  let profile = await getOrCreateProfile(userId);
 
-  res.json({
-    xp: profile.xp,
-    level: lvl.level,
-    currentLevelXp: lvl.currentLevelXp,
-    nextLevelXp: lvl.nextLevelXp,
-    currentStreak: profile.currentStreak,
-    longestStreak: profile.longestStreak,
-    totalSessions: profile.totalSessions,
-    subscriptionTier: profile.subscriptionTier,
-    dailySessionsUsed: dailyLimit.sessionsUsed,
-    dailySessionsLimit: dailyLimit.sessionsLimit,
-    isPremium: dailyLimit.isPremium,
-    achievements: ACHIEVEMENTS.map((a) => ({
-      ...a,
-      earned: earnedIds.has(a.id),
-    })),
-  });
+  // ── Sync subscription status with RevenueCat (if configured) ──
+  // Prevents ghost premium users whose subscription expired
+  const RC_API_KEY = process.env.REVENUECAT_API_KEY;
+  if (RC_API_KEY && profile.subscriptionTier !== "free") {
+    try {
+      const { isActive, tier } = await checkRevenueCatEntitlements(userId, RC_API_KEY);
+      const syncedTier = isActive ? tier : "free";
+
+      if (syncedTier !== profile.subscriptionTier) {
+        await db
+          .update(mirrorPlayProfiles)
+          .set({ subscriptionTier: syncedTier, updatedAt: new Date() })
+          .where(eq(mirrorPlayProfiles.userId, userId));
+        profile = await getOrCreateProfile(userId);
+      }
+    } catch {
+      // RC check failed — serve cached tier rather than blocking profile
+    }
+  }
+
+  res.json(buildProfileResponse(profile));
+});
+
+router.post("/mirror-play/profile/preferences", requireSupabaseUser, async (req: Request, res: Response) => {
+  const userId = (req as Request & { userId?: string }).userId!;
+  const parsed = profilePreferencesInputSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    res.status(400).json({ error: "invalid_request" });
+    return;
+  }
+
+  await getOrCreateProfile(userId);
+
+  const preferences = buildStoredProfilePreferences(parsed.data, new Date().toISOString());
+
+  await db
+    .update(mirrorPlayProfiles)
+    .set({
+      preferences,
+      updatedAt: new Date(),
+    })
+    .where(eq(mirrorPlayProfiles.userId, userId));
+
+  const updatedProfile = await getOrCreateProfile(userId);
+  res.json(buildProfileResponse(updatedProfile));
 });
 
 router.get("/mirror-play/daily-limit", requireSupabaseUser, async (req: Request, res: Response) => {
@@ -440,9 +627,49 @@ router.get("/mirror-play/daily-limit", requireSupabaseUser, async (req: Request,
 
 // ── Subscription Upgrade ──────────────────────────────────────
 
+// Helper: check RevenueCat subscriber entitlements (with grace period support)
+async function checkRevenueCatEntitlements(
+  userId: string,
+  rcApiKey: string,
+): Promise<{ isActive: boolean; tier: string }> {
+  const rcRes = await fetch(
+    `https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(userId)}`,
+    { headers: { Authorization: `Bearer ${rcApiKey}` } },
+  );
+
+  if (!rcRes.ok) return { isActive: false, tier: "free" };
+
+  const data = (await rcRes.json()) as {
+    subscriber?: {
+      entitlements?: Record<
+        string,
+        { expires_date: string | null; grace_period_expires_date?: string | null; product_identifier?: string }
+      >;
+    };
+  };
+
+  const now = new Date();
+  const entitlements = data.subscriber?.entitlements ?? {};
+
+  let activeTier = "free";
+  const isActive = Object.values(entitlements).some((e) => {
+    const alive =
+      !e.expires_date ||
+      new Date(e.expires_date) > now ||
+      (e.grace_period_expires_date && new Date(e.grace_period_expires_date) > now);
+
+    if (alive) {
+      activeTier = e.product_identifier?.includes("yearly") ? "pro_yearly" : "pro_monthly";
+    }
+    return alive;
+  });
+
+  return { isActive, tier: isActive ? activeTier : "free" };
+}
+
 router.post("/mirror-play/upgrade", requireSupabaseUser, async (req: Request, res: Response) => {
   const userId = (req as Request & { userId?: string }).userId!;
-  const { tier, receiptToken } = req.body ?? {};
+  const { tier, receiptToken, platform } = req.body ?? {};
 
   // Validate tier
   const validTiers = ["pro_monthly", "pro_yearly"];
@@ -451,6 +678,28 @@ router.post("/mirror-play/upgrade", requireSupabaseUser, async (req: Request, re
     return;
   }
 
+  // ── Dev bypass: skip receipt validation for local testing ──
+  if (process.env.NODE_ENV === "development" || platform === "web") {
+    try {
+      const { db } = await import("@workspace/db");
+      const { mirrorPlayProfiles } = await import("@workspace/db/schema");
+      const { eq } = await import("drizzle-orm");
+
+      // TODO: In production, validate Stripe session (web) or RevenueCat receipt (mobile) before activating
+      await db
+        .update(mirrorPlayProfiles)
+        .set({ subscriptionTier: tier, updatedAt: new Date() })
+        .where(eq(mirrorPlayProfiles.userId, userId));
+
+      res.json({ success: true, tier });
+    } catch (err) {
+      console.error("Upgrade failed:", err);
+      res.status(500).json({ error: "Upgrade failed" });
+    }
+    return;
+  }
+
+  // ── Mobile path: RevenueCat receipt validation ──
   if (!receiptToken) {
     res.status(400).json({ error: "Missing receipt token" });
     return;
@@ -518,6 +767,37 @@ router.post("/mirror-play/upgrade", requireSupabaseUser, async (req: Request, re
   } catch (err) {
     console.error("Upgrade failed:", err);
     res.status(500).json({ error: "Upgrade failed" });
+  }
+});
+
+// ── Restore Purchases ─────────────────────────────────────────
+
+router.post("/mirror-play/restore", requireSupabaseUser, async (req: Request, res: Response) => {
+  const userId = (req as Request & { userId?: string }).userId!;
+
+  const RC_API_KEY = process.env.REVENUECAT_API_KEY;
+
+  // Dev mode: no RC key → just report current DB state
+  if (!RC_API_KEY) {
+    const profile = await getOrCreateProfile(userId);
+    res.json({ success: profile.subscriptionTier !== "free" });
+    return;
+  }
+
+  try {
+    const { isActive, tier } = await checkRevenueCatEntitlements(userId, RC_API_KEY);
+
+    const newTier = isActive ? tier : "free";
+
+    await db
+      .update(mirrorPlayProfiles)
+      .set({ subscriptionTier: newTier, updatedAt: new Date() })
+      .where(eq(mirrorPlayProfiles.userId, userId));
+
+    res.json({ success: isActive });
+  } catch (err) {
+    console.error("Restore failed:", err);
+    res.status(500).json({ error: "Restore failed" });
   }
 });
 

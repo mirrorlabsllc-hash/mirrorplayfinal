@@ -87,7 +87,19 @@ function hostFromScriptUrl(): string | null {
 export function getApiUrl(): string {
   const explicitApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
   if (explicitApiUrl) {
-    return `${normalizeApiHost(explicitApiUrl)}/`;
+    const normalized = normalizeApiHost(explicitApiUrl);
+    // On a physical device, localhost/127.0.0.1 won't reach the dev machine.
+    // Replace with the real LAN IP detected from Expo runtime metadata.
+    if (
+      Platform.OS !== "web" &&
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(normalized)
+    ) {
+      const lanHost = hostFromExpoRuntime() ?? hostFromScriptUrl();
+      if (lanHost && lanHost !== "localhost" && lanHost !== "127.0.0.1") {
+        return `${normalized.replace(/\/(localhost|127\.0\.0\.1)/, `/${lanHost}`)}/`;
+      }
+    }
+    return `${normalized}/`;
   }
 
   const domain = process.env.EXPO_PUBLIC_DOMAIN?.trim();

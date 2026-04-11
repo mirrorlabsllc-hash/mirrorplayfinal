@@ -1,0 +1,37 @@
+
+> @workspace/mirror-play@0.0.0 dev C:\Users\levij\Downloads\Mirror-Play\artifacts\mirror-play
+> expo start --lan --port 0 "--" "--web" "--port" "8083"
+
+env: load .env
+env: export EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY EXPO_PUBLIC_API_URL
+Starting project at C:\Users\levij\Downloads\Mirror-Play\artifacts\mirror-play
+Starting Metro Bundler
+Waiting on http://localhost:8083
+Logs for your project will appear below.
+Web Bundled 1341ms node_modules\.pnpm\expo-router@6.0.23_@types+r_647f0c9f9fafa8cae778bbb6d28cc5ec\node_modules\expo-router\entry.js (1509 modules)
+ LOG  [web] Logs will appear in the browser console
+Web node_modules\.pnpm\expo-router@6.0.23_@types+r_647f0c9f9fafa8cae778bbb6d28cc5ec\node_modules\expo-router\entry.js ░░░░░░░░░░░░░░░░  0.0% (0/1)
+Web Bundled 80ms node_modules\.pnpm\expo-router@6.0.23_@types+r_647f0c9f9fafa8cae778bbb6d28cc5ec\node_modules\expo-router\entry.js (1 module)
+ LOG  [web] Logs will appear in the browser console
+C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\@expo+cli@54.0.23_expo-rout_daef1aa59357a8cccc6b98050d411315\node_modules\@expo\cli\build\src\utils\errors.js:130
+    throw error;
+    ^
+
+Error: ENOENT: no such file or directory, watch 'C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\protobufjs@7.5.4\node_modules\protobufjs_tmp_20468_29\google'
+    at FSWatcher.<computed> (node:internal/fs/watchers:316:19)
+    at Object.watch (node:fs:2537:36)
+    at FallbackWatcher._watchdir (C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\metro-file-map@0.83.3\node_modules\metro-file-map\src\watchers\FallbackWatcher.js:119:33)
+    at C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\metro-file-map@0.83.3\node_modules\metro-file-map\src\watchers\FallbackWatcher.js:219:22
+    at Walker.<anonymous> (C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\metro-file-map@0.83.3\node_modules\metro-file-map\src\watchers\FallbackWatcher.js:358:5)
+    at Walker.emit (node:events:508:28)
+    at C:\Users\levij\Downloads\Mirror-Play\node_modules\.pnpm\walker@1.0.8\node_modules\walker\lib\walker.js:69:16
+    at FSReqCallback.oncomplete (node:fs:185:23) {
+  errno: -4058,
+  syscall: 'watch',
+  code: 'ENOENT',
+  path: 'C:\\Users\\levij\\Downloads\\Mirror-Play\\node_modules\\.pnpm\\protobufjs@7.5.4\\node_modules\\protobufjs_tmp_20468_29\\google',
+  filename: 'C:\\Users\\levij\\Downloads\\Mirror-Play\\node_modules\\.pnpm\\protobufjs@7.5.4\\node_modules\\protobufjs_tmp_20468_29\\google'
+}
+
+Node.js v24.14.1
+ ELIFECYCLE  Command failed with exit code 7.

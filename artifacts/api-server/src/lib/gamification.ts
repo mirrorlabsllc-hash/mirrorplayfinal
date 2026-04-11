@@ -16,6 +16,7 @@ const XP_IMPROVEMENT_BONUS = 75; // bonus when score improves over previous
 
 // Daily session limit for free users
 const FREE_DAILY_LIMIT = 3;
+const FREE_DAILY_META_LIMIT = 1;
 
 // ── Achievement Definitions ───────────────────────────────────
 export interface AchievementDef {
@@ -24,6 +25,16 @@ export interface AchievementDef {
   description: string;
   icon: string; // Feather icon name
   xpReward: number;
+}
+
+type MetaDisabledReason = "premium_required" | "free_meta_limit_reached" | null;
+
+export interface MetaAccessResult {
+  metaEnabled: boolean;
+  metaDisabledReason: MetaDisabledReason;
+  consumedToday: number;
+  quotaRemaining: number;
+  quotaLimit: number;
 }
 
 export const ACHIEVEMENTS: AchievementDef[] = [
@@ -97,6 +108,43 @@ export async function getOrCreateProfile(userId: string): Promise<MirrorPlayProf
     .from(mirrorPlayProfiles)
     .where(eq(mirrorPlayProfiles.userId, userId));
   return raced;
+}
+
+export function checkMetaAccess(profile: MirrorPlayProfile): MetaAccessResult {
+  const isPremium = profile.subscriptionTier !== "free";
+  if (isPremium) {
+    return {
+      metaEnabled: true,
+      metaDisabledReason: null,
+      consumedToday: 0,
+      quotaRemaining: Infinity,
+      quotaLimit: Infinity,
+    };
+  }
+
+  const today = todayDateStr();
+  const consumedToday = profile.dailyMetaInsightsDate === today ? profile.dailyMetaInsightsToday : 0;
+  const quotaRemaining = Math.max(0, FREE_DAILY_META_LIMIT - consumedToday);
+
+  return {
+    metaEnabled: consumedToday < FREE_DAILY_META_LIMIT,
+    metaDisabledReason: consumedToday < FREE_DAILY_META_LIMIT ? null : "free_meta_limit_reached",
+    consumedToday,
+    quotaRemaining,
+    quotaLimit: FREE_DAILY_META_LIMIT,
+  };
+}
+
+export async function consumeMetaCredit(userId: string): Promise<void> {
+  const today = todayDateStr();
+  await db
+    .update(mirrorPlayProfiles)
+    .set({
+      dailyMetaInsightsToday: sql`CASE WHEN ${mirrorPlayProfiles.dailyMetaInsightsDate} = ${today} THEN COALESCE(${mirrorPlayProfiles.dailyMetaInsightsToday}, 0) + 1 ELSE 1 END`,
+      dailyMetaInsightsDate: today,
+      updatedAt: new Date(),
+    })
+    .where(eq(mirrorPlayProfiles.userId, userId));
 }
 
 // ── Daily Limit Check ─────────────────────────────────────────

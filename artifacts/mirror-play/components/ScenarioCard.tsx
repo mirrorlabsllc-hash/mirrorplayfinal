@@ -43,6 +43,7 @@ export default function ScenarioCard({ scenario, onPress, completed, locked, unl
   const iconName = categoryIcon[scenario.category] ?? "user";
   const diffColor = difficultyColor[scenario.difficulty] ?? Colors.palette.textMuted;
   const celebrationOpacity = useRef(new Animated.Value(0)).current;
+  const isAccessible = !locked;
 
   useEffect(() => {
     if (celebrating) {
@@ -55,9 +56,25 @@ export default function ScenarioCard({ scenario, onPress, completed, locked, unl
   }, [celebrating]);
 
   return (
-    <AnimatedPressable onPress={onPress} scaleDown={locked ? 0.99 : 0.97} haptic>
-      <View style={[styles.card, locked && styles.cardLocked]}>
-        {/* Completed gradient border accent */}
+    <AnimatedPressable
+      onPress={onPress}
+      scaleDown={locked ? 0.99 : 0.97}
+      haptic
+      accessibilityHint={
+        isAccessible ? `Open ${scenario.title}` : "This scenario is locked"
+      }
+    >
+      <View style={[styles.card, locked && styles.cardLocked, celebrating && styles.cardCelebrating]}>
+        <LinearGradient
+          colors={[
+            Colors.palette.glassSurfaceStrong + "E8",
+            Colors.palette.glassSurface + "44",
+            Colors.palette.glassSurfaceStrong + "22",
+          ]}
+          style={styles.cardGlow}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+        />
         {completed && !locked && (
           <LinearGradient
             colors={[Colors.palette.success + "18", "transparent"]}
@@ -86,17 +103,18 @@ export default function ScenarioCard({ scenario, onPress, completed, locked, unl
 
         <View style={locked ? styles.lockedContent : undefined}>
           <View style={styles.header}>
-            <View style={[styles.categoryBadge, locked && { backgroundColor: Colors.palette.slateBorder + "55" }]}>
+            <View style={[styles.categoryBadge, locked && { backgroundColor: Colors.palette.glassSurfaceStrong }]}>
               <Feather name={iconName} size={12} color={locked ? Colors.palette.textMuted : Colors.palette.indigo} />
               <Text style={[styles.categoryText, locked && styles.mutedText]}>{scenario.category}</Text>
             </View>
-            <View style={styles.headerRight}>
-              {completed && !locked && (
-                <View style={styles.completedBadge}>
-                  <Feather name="check" size={11} color={Colors.palette.success} />
-                  <Text style={styles.completedText}>Done</Text>
-                </View>
-              )}
+              <View style={styles.headerRight}>
+                {completed && !locked ? <View style={styles.liveDot} /> : null}
+                {completed && !locked && (
+                  <View style={styles.completedBadge}>
+                    <Feather name="check" size={11} color={Colors.palette.success} />
+                    <Text style={styles.completedText}>Done</Text>
+                  </View>
+                )}
               <View style={[styles.diffBadge, { backgroundColor: (locked ? Colors.palette.textMuted : diffColor) + "22" }]}>
                 <Text style={[styles.diffText, { color: locked ? Colors.palette.textMuted : diffColor }]}>
                   {difficultyLabel[scenario.difficulty]}
@@ -112,7 +130,7 @@ export default function ScenarioCard({ scenario, onPress, completed, locked, unl
 
           {!locked && (
             <View style={styles.footer}>
-              <View style={styles.personaRow}>
+            <View style={styles.personaRow}>
                 <View style={styles.avatarPlaceholder}>
                   <Feather name="user" size={12} color={Colors.palette.textSecondary} />
                 </View>
@@ -134,17 +152,31 @@ export default function ScenarioCard({ scenario, onPress, completed, locked, unl
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: Colors.palette.slateCard,
-    borderRadius: 16,
-    padding: 18,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    backgroundColor: Colors.palette.glassSurface,
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 14,
+    borderWidth: 1.2,
+    borderColor: Colors.palette.glassBorderStrong,
     overflow: "hidden",
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.18,
+    shadowOffset: { width: 0, height: 10 },
+    shadowRadius: 24,
+    elevation: 6,
+  },
+  cardCelebrating: {
+    borderColor: `${Colors.palette.success}88`,
+    shadowColor: Colors.palette.success,
+    shadowOpacity: 0.24,
+  },
+  cardGlow: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0.85,
   },
   cardLocked: {
-    borderColor: Colors.palette.slateBorder,
-    backgroundColor: Colors.palette.slateCard + "AA",
+    borderColor: Colors.palette.glassBorderStrong,
+    backgroundColor: Colors.palette.glassSurfaceStrong + "AA",
   },
   completedGlow: {
     ...StyleSheet.absoluteFillObject,
@@ -168,7 +200,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: Colors.palette.slateBorder + "88",
+    backgroundColor: Colors.palette.glassSurface,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -210,6 +242,13 @@ const styles = StyleSheet.create({
     color: Colors.palette.success,
     letterSpacing: 0.3,
   },
+  liveDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.palette.success,
+    marginRight: -1,
+  },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -243,7 +282,7 @@ const styles = StyleSheet.create({
   },
   name: {
     fontFamily: "Inter_700Bold",
-    fontSize: 17,
+    fontSize: 18,
     color: Colors.palette.textPrimary,
     marginBottom: 6,
     letterSpacing: -0.2,
@@ -269,7 +308,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: Colors.palette.slateBorder,
+    backgroundColor: Colors.palette.glassSurfaceStrong,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -282,6 +321,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
+    backgroundColor: Colors.palette.indigo + "1A",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.palette.indigo + "33",
   },
   startBtnText: {
     fontFamily: "Inter_600SemiBold",

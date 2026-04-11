@@ -6,13 +6,20 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ChatMessage } from "./chatMessage";
-import type { FeedbackResponse } from "./feedbackResponse";
+import type { ChatMeta } from "./chatMeta";
+import type { ConversationState } from "./conversationState";
+import type { SessionStatus } from "./sessionStatus";
+import type { TopicStore } from "./topicStore";
 
 export interface Session {
-  id: string;
-  scenarioId: string;
-  scenarioName: string;
-  messages: ChatMessage[];
-  feedback: FeedbackResponse;
-  createdAt: Date;
+  id?: string;
+  scenarioId?: string;
+  status?: SessionStatus;
+  emotionalState?: ConversationState;
+  topics?: TopicStore;
+  history?: ChatMessage[];
+  lastMeta?: ChatMeta;
+  createdAt?: Date;
+  updatedAt?: Date;
+  completedAt?: Date | null;
 }

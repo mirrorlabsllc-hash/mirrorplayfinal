@@ -10,4 +10,6 @@ import type { ChatMessage } from "./chatMessage";
 export interface ChatRequestBody {
   scenarioId: string;
   messages: ChatMessage[];
+  sessionId?: string;
+  idempotencyKey?: string;
 }

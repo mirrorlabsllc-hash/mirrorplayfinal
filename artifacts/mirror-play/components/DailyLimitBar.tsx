@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Colors from "@/constants/colors";
 
@@ -11,8 +11,8 @@ interface Props {
 export default function DailyLimitBar({ used, limit, isPremium }: Props) {
   if (isPremium) {
     return (
-      <View style={styles.container}>
-        <Text style={styles.premiumText}>✨ Unlimited sessions</Text>
+      <View style={[styles.container, styles.containerPremium]}>
+        <Text style={styles.premiumText}>{`\u2B50 Unlimited sessions`}</Text>
       </View>
     );
   }
@@ -21,7 +21,7 @@ export default function DailyLimitBar({ used, limit, isPremium }: Props) {
   const dots = Array.from({ length: limit }, (_, i) => i < used);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, styles.containerLimited]}>
       <View style={styles.dotsRow}>
         {dots.map((filled, i) => (
           <View
@@ -43,6 +43,25 @@ const styles = StyleSheet.create({
   container: {
     alignItems: "center",
     gap: 6,
+    minWidth: 148,
+  },
+  containerLimited: {
+    backgroundColor: `${Colors.palette.glassSurface}D0`,
+    borderColor: Colors.palette.glassBorder,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 14,
+    elevation: 4,
+  },
+  containerPremium: {
+    padding: 6,
+    backgroundColor: `${Colors.palette.glassSurface}D0`,
+    borderRadius: 999,
   },
   dotsRow: {
     flexDirection: "row",
@@ -55,11 +74,13 @@ const styles = StyleSheet.create({
   },
   dotFilled: {
     backgroundColor: Colors.palette.indigo,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.2)",
   },
   dotEmpty: {
-    backgroundColor: Colors.palette.slateBorder,
+    backgroundColor: Colors.palette.glassSurfaceStrong,
     borderWidth: 1,
-    borderColor: Colors.palette.textMuted + "44",
+    borderColor: Colors.palette.glassBorder,
   },
   label: {
     fontFamily: "Inter_500Medium",
@@ -71,7 +92,8 @@ const styles = StyleSheet.create({
   },
   premiumText: {
     fontFamily: "Inter_600SemiBold",
-    fontSize: 12,
-    color: "#FFD700",
+    fontSize: 11,
+    color: Colors.palette.gold,
+    letterSpacing: 0.3,
   },
 });

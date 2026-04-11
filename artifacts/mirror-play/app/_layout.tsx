@@ -9,11 +9,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
+import { StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import MobileAuroraBackdrop from "@/components/MobileAuroraBackdrop";
 import Colors from "@/constants/colors";
 import { ensureSession } from "@/lib/supabase";
 
@@ -39,6 +41,10 @@ function RootLayoutNav() {
       />
       <Stack.Screen
         name="feedback"
+        options={{ animation: "fade_from_bottom" }}
+      />
+      <Stack.Screen
+        name="community"
         options={{ animation: "fade_from_bottom" }}
       />
       <Stack.Screen
@@ -87,7 +93,10 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <GestureHandlerRootView style={{ flex: 1 }}>
             <KeyboardProvider>
-              <RootLayoutNav />
+              <View style={styles.root}>
+                <MobileAuroraBackdrop />
+                <RootLayoutNav />
+              </View>
             </KeyboardProvider>
           </GestureHandlerRootView>
         </QueryClientProvider>
@@ -95,3 +104,9 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+});

@@ -18,12 +18,27 @@ import type {
 
 import type {
   ChatRequestBody,
+  ChatSseEvent,
+  CompletedSession,
+  DailyLimit,
+  DailyLimitError,
+  ErrorResponse,
   FeedbackRequestBody,
   FeedbackResponse,
+  GetNextChallengeParams,
   HealthStatus,
+  NextChallengeResponse,
+  Profile,
+  ProfilePreferences,
+  RestoreResponse,
   SaveSessionBody,
   Scenario,
   Session,
+  SessionListItem,
+  Stats,
+  UnauthorizedErrorResponse,
+  UpgradeBody,
+  UpgradeResponse,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -187,6 +202,521 @@ export function useListScenarios<
 }
 
 /**
+ * @summary Get next recommended scenario
+ */
+export const getGetNextChallengeUrl = (params?: GetNextChallengeParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/mirror-play/next-challenge?${stringifiedParams}`
+    : `/api/mirror-play/next-challenge`;
+};
+
+export const getNextChallenge = async (
+  params?: GetNextChallengeParams,
+  options?: RequestInit,
+): Promise<NextChallengeResponse> => {
+  return customFetch<NextChallengeResponse>(getGetNextChallengeUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetNextChallengeQueryKey = (
+  params?: GetNextChallengeParams,
+) => {
+  return [
+    `/api/mirror-play/next-challenge`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetNextChallengeQueryOptions = <
+  TData = Awaited<ReturnType<typeof getNextChallenge>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetNextChallengeParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getNextChallenge>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetNextChallengeQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getNextChallenge>>
+  > = ({ signal }) => getNextChallenge(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getNextChallenge>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetNextChallengeQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getNextChallenge>>
+>;
+export type GetNextChallengeQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get next recommended scenario
+ */
+
+export function useGetNextChallenge<
+  TData = Awaited<ReturnType<typeof getNextChallenge>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetNextChallengeParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getNextChallenge>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetNextChallengeQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get remaining free meta session capacity
+ */
+export const getGetDailyLimitUrl = () => {
+  return `/api/mirror-play/daily-limit`;
+};
+
+export const getDailyLimit = async (
+  options?: RequestInit,
+): Promise<DailyLimit> => {
+  return customFetch<DailyLimit>(getGetDailyLimitUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDailyLimitQueryKey = () => {
+  return [`/api/mirror-play/daily-limit`] as const;
+};
+
+export const getGetDailyLimitQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDailyLimit>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getDailyLimit>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetDailyLimitQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getDailyLimit>>> = ({
+    signal,
+  }) => getDailyLimit({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDailyLimit>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDailyLimitQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDailyLimit>>
+>;
+export type GetDailyLimitQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get remaining free meta session capacity
+ */
+
+export function useGetDailyLimit<
+  TData = Awaited<ReturnType<typeof getDailyLimit>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getDailyLimit>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDailyLimitQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get mirror-play profile and achievements
+ */
+export const getGetProfileUrl = () => {
+  return `/api/mirror-play/profile`;
+};
+
+export const getProfile = async (options?: RequestInit): Promise<Profile> => {
+  return customFetch<Profile>(getGetProfileUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetProfileQueryKey = () => {
+  return [`/api/mirror-play/profile`] as const;
+};
+
+export const getGetProfileQueryOptions = <
+  TData = Awaited<ReturnType<typeof getProfile>>,
+  TError = ErrorType<UnauthorizedErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getProfile>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetProfileQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getProfile>>> = ({
+    signal,
+  }) => getProfile({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getProfile>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetProfileQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getProfile>>
+>;
+export type GetProfileQueryError = ErrorType<UnauthorizedErrorResponse>;
+
+/**
+ * @summary Get mirror-play profile and achievements
+ */
+
+export function useGetProfile<
+  TData = Awaited<ReturnType<typeof getProfile>>,
+  TError = ErrorType<UnauthorizedErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getProfile>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetProfileQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Save onboarding and training preferences
+ */
+export const getSetProfilePreferencesUrl = () => {
+  return `/api/mirror-play/profile/preferences`;
+};
+
+export const setProfilePreferences = async (
+  profilePreferences: ProfilePreferences,
+  options?: RequestInit,
+): Promise<Profile> => {
+  return customFetch<Profile>(getSetProfilePreferencesUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(profilePreferences),
+  });
+};
+
+export const getSetProfilePreferencesMutationOptions = <
+  TError = ErrorType<void | UnauthorizedErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setProfilePreferences>>,
+    TError,
+    { data: BodyType<ProfilePreferences> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setProfilePreferences>>,
+  TError,
+  { data: BodyType<ProfilePreferences> },
+  TContext
+> => {
+  const mutationKey = ["setProfilePreferences"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setProfilePreferences>>,
+    { data: BodyType<ProfilePreferences> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return setProfilePreferences(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetProfilePreferencesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setProfilePreferences>>
+>;
+export type SetProfilePreferencesMutationBody = BodyType<ProfilePreferences>;
+export type SetProfilePreferencesMutationError =
+  ErrorType<void | UnauthorizedErrorResponse>;
+
+/**
+ * @summary Save onboarding and training preferences
+ */
+export const useSetProfilePreferences = <
+  TError = ErrorType<void | UnauthorizedErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setProfilePreferences>>,
+    TError,
+    { data: BodyType<ProfilePreferences> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setProfilePreferences>>,
+  TError,
+  { data: BodyType<ProfilePreferences> },
+  TContext
+> => {
+  return useMutation(getSetProfilePreferencesMutationOptions(options));
+};
+
+/**
+ * @summary Send a message and get a streaming character response
+ */
+export const getChatWithPersonaUrl = () => {
+  return `/api/mirror-play/chat`;
+};
+
+export const chatWithPersona = async (
+  chatRequestBody: ChatRequestBody,
+  options?: RequestInit,
+): Promise<ChatSseEvent> => {
+  return customFetch<ChatSseEvent>(getChatWithPersonaUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(chatRequestBody),
+  });
+};
+
+export const getChatWithPersonaMutationOptions = <
+  TError = ErrorType<
+    void | UnauthorizedErrorResponse | ErrorResponse | DailyLimitError
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof chatWithPersona>>,
+    TError,
+    { data: BodyType<ChatRequestBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof chatWithPersona>>,
+  TError,
+  { data: BodyType<ChatRequestBody> },
+  TContext
+> => {
+  const mutationKey = ["chatWithPersona"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof chatWithPersona>>,
+    { data: BodyType<ChatRequestBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return chatWithPersona(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ChatWithPersonaMutationResult = NonNullable<
+  Awaited<ReturnType<typeof chatWithPersona>>
+>;
+export type ChatWithPersonaMutationBody = BodyType<ChatRequestBody>;
+export type ChatWithPersonaMutationError = ErrorType<
+  void | UnauthorizedErrorResponse | ErrorResponse | DailyLimitError
+>;
+
+/**
+ * @summary Send a message and get a streaming character response
+ */
+export const useChatWithPersona = <
+  TError = ErrorType<
+    void | UnauthorizedErrorResponse | ErrorResponse | DailyLimitError
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof chatWithPersona>>,
+    TError,
+    { data: BodyType<ChatRequestBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof chatWithPersona>>,
+  TError,
+  { data: BodyType<ChatRequestBody> },
+  TContext
+> => {
+  return useMutation(getChatWithPersonaMutationOptions(options));
+};
+
+/**
+ * @summary Generate AI feedback for a completed conversation
+ */
+export const getGenerateFeedbackUrl = () => {
+  return `/api/mirror-play/feedback`;
+};
+
+export const generateFeedback = async (
+  feedbackRequestBody: FeedbackRequestBody,
+  options?: RequestInit,
+): Promise<FeedbackResponse> => {
+  return customFetch<FeedbackResponse>(getGenerateFeedbackUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(feedbackRequestBody),
+  });
+};
+
+export const getGenerateFeedbackMutationOptions = <
+  TError = ErrorType<void | UnauthorizedErrorResponse | DailyLimitError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof generateFeedback>>,
+    TError,
+    { data: BodyType<FeedbackRequestBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof generateFeedback>>,
+  TError,
+  { data: BodyType<FeedbackRequestBody> },
+  TContext
+> => {
+  const mutationKey = ["generateFeedback"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof generateFeedback>>,
+    { data: BodyType<FeedbackRequestBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return generateFeedback(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type GenerateFeedbackMutationResult = NonNullable<
+  Awaited<ReturnType<typeof generateFeedback>>
+>;
+export type GenerateFeedbackMutationBody = BodyType<FeedbackRequestBody>;
+export type GenerateFeedbackMutationError = ErrorType<
+  void | UnauthorizedErrorResponse | DailyLimitError
+>;
+
+/**
+ * @summary Generate AI feedback for a completed conversation
+ */
+export const useGenerateFeedback = <
+  TError = ErrorType<void | UnauthorizedErrorResponse | DailyLimitError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof generateFeedback>>,
+    TError,
+    { data: BodyType<FeedbackRequestBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof generateFeedback>>,
+  TError,
+  { data: BodyType<FeedbackRequestBody> },
+  TContext
+> => {
+  return useMutation(getGenerateFeedbackMutationOptions(options));
+};
+
+/**
  * @summary List saved sessions
  */
 export const getListSessionsUrl = () => {
@@ -195,8 +725,8 @@ export const getListSessionsUrl = () => {
 
 export const listSessions = async (
   options?: RequestInit,
-): Promise<Session[]> => {
-  return customFetch<Session[]>(getListSessionsUrl(), {
+): Promise<SessionListItem[]> => {
+  return customFetch<SessionListItem[]>(getListSessionsUrl(), {
     ...options,
     method: "GET",
   });
@@ -208,7 +738,7 @@ export const getListSessionsQueryKey = () => {
 
 export const getListSessionsQueryOptions = <
   TData = Awaited<ReturnType<typeof listSessions>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<UnauthorizedErrorResponse>,
 >(options?: {
   query?: UseQueryOptions<
     Awaited<ReturnType<typeof listSessions>>,
@@ -235,7 +765,7 @@ export const getListSessionsQueryOptions = <
 export type ListSessionsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listSessions>>
 >;
-export type ListSessionsQueryError = ErrorType<unknown>;
+export type ListSessionsQueryError = ErrorType<UnauthorizedErrorResponse>;
 
 /**
  * @summary List saved sessions
@@ -243,7 +773,7 @@ export type ListSessionsQueryError = ErrorType<unknown>;
 
 export function useListSessions<
   TData = Awaited<ReturnType<typeof listSessions>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<UnauthorizedErrorResponse>,
 >(options?: {
   query?: UseQueryOptions<
     Awaited<ReturnType<typeof listSessions>>,
@@ -271,8 +801,8 @@ export const getSaveSessionUrl = () => {
 export const saveSession = async (
   saveSessionBody: SaveSessionBody,
   options?: RequestInit,
-): Promise<Session> => {
-  return customFetch<Session>(getSaveSessionUrl(), {
+): Promise<CompletedSession> => {
+  return customFetch<CompletedSession>(getSaveSessionUrl(), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
@@ -281,7 +811,7 @@ export const saveSession = async (
 };
 
 export const getSaveSessionMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<UnauthorizedErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -322,13 +852,13 @@ export type SaveSessionMutationResult = NonNullable<
   Awaited<ReturnType<typeof saveSession>>
 >;
 export type SaveSessionMutationBody = BodyType<SaveSessionBody>;
-export type SaveSessionMutationError = ErrorType<unknown>;
+export type SaveSessionMutationError = ErrorType<UnauthorizedErrorResponse>;
 
 /**
  * @summary Save a completed session
  */
 export const useSaveSession = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<UnauthorizedErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -370,7 +900,7 @@ export const getGetSessionQueryKey = (id: string) => {
 
 export const getGetSessionQueryOptions = <
   TData = Awaited<ReturnType<typeof getSession>>,
-  TError = ErrorType<void>,
+  TError = ErrorType<UnauthorizedErrorResponse | void>,
 >(
   id: string,
   options?: {
@@ -405,7 +935,7 @@ export const getGetSessionQueryOptions = <
 export type GetSessionQueryResult = NonNullable<
   Awaited<ReturnType<typeof getSession>>
 >;
-export type GetSessionQueryError = ErrorType<void>;
+export type GetSessionQueryError = ErrorType<UnauthorizedErrorResponse | void>;
 
 /**
  * @summary Get a saved session
@@ -413,7 +943,7 @@ export type GetSessionQueryError = ErrorType<void>;
 
 export function useGetSession<
   TData = Awaited<ReturnType<typeof getSession>>,
-  TError = ErrorType<void>,
+  TError = ErrorType<UnauthorizedErrorResponse | void>,
 >(
   id: string,
   options?: {
@@ -435,42 +965,107 @@ export function useGetSession<
 }
 
 /**
- * @summary Send a message and get a streaming character response
+ * @summary Aggregate stats for completed sessions
  */
-export const getChatWithPersonaUrl = () => {
-  return `/api/mirror-play/chat`;
+export const getGetStatsUrl = () => {
+  return `/api/mirror-play/stats`;
 };
 
-export const chatWithPersona = async (
-  chatRequestBody: ChatRequestBody,
-  options?: RequestInit,
-): Promise<unknown> => {
-  return customFetch<unknown>(getChatWithPersonaUrl(), {
+export const getStats = async (options?: RequestInit): Promise<Stats> => {
+  return customFetch<Stats>(getGetStatsUrl(), {
     ...options,
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(chatRequestBody),
+    method: "GET",
   });
 };
 
-export const getChatWithPersonaMutationOptions = <
-  TError = ErrorType<unknown>,
+export const getGetStatsQueryKey = () => {
+  return [`/api/mirror-play/stats`] as const;
+};
+
+export const getGetStatsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getStats>>,
+  TError = ErrorType<UnauthorizedErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getStats>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetStatsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getStats>>> = ({
+    signal,
+  }) => getStats({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getStats>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetStatsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getStats>>
+>;
+export type GetStatsQueryError = ErrorType<UnauthorizedErrorResponse>;
+
+/**
+ * @summary Aggregate stats for completed sessions
+ */
+
+export function useGetStats<
+  TData = Awaited<ReturnType<typeof getStats>>,
+  TError = ErrorType<UnauthorizedErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getStats>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetStatsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Upgrade account tier
+ */
+export const getUpgradeUrl = () => {
+  return `/api/mirror-play/upgrade`;
+};
+
+export const upgrade = async (
+  upgradeBody: UpgradeBody,
+  options?: RequestInit,
+): Promise<UpgradeResponse> => {
+  return customFetch<UpgradeResponse>(getUpgradeUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(upgradeBody),
+  });
+};
+
+export const getUpgradeMutationOptions = <
+  TError = ErrorType<void | UnauthorizedErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof chatWithPersona>>,
+    Awaited<ReturnType<typeof upgrade>>,
     TError,
-    { data: BodyType<ChatRequestBody> },
+    { data: BodyType<UpgradeBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof chatWithPersona>>,
+  Awaited<ReturnType<typeof upgrade>>,
   TError,
-  { data: BodyType<ChatRequestBody> },
+  { data: BodyType<UpgradeBody> },
   TContext
 > => {
-  const mutationKey = ["chatWithPersona"];
+  const mutationKey = ["upgrade"];
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation &&
       "mutationKey" in options.mutation &&
@@ -480,83 +1075,80 @@ export const getChatWithPersonaMutationOptions = <
     : { mutation: { mutationKey }, request: undefined };
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof chatWithPersona>>,
-    { data: BodyType<ChatRequestBody> }
+    Awaited<ReturnType<typeof upgrade>>,
+    { data: BodyType<UpgradeBody> }
   > = (props) => {
     const { data } = props ?? {};
 
-    return chatWithPersona(data, requestOptions);
+    return upgrade(data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
-export type ChatWithPersonaMutationResult = NonNullable<
-  Awaited<ReturnType<typeof chatWithPersona>>
+export type UpgradeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof upgrade>>
 >;
-export type ChatWithPersonaMutationBody = BodyType<ChatRequestBody>;
-export type ChatWithPersonaMutationError = ErrorType<unknown>;
+export type UpgradeMutationBody = BodyType<UpgradeBody>;
+export type UpgradeMutationError = ErrorType<void | UnauthorizedErrorResponse>;
 
 /**
- * @summary Send a message and get a streaming character response
+ * @summary Upgrade account tier
  */
-export const useChatWithPersona = <
-  TError = ErrorType<unknown>,
+export const useUpgrade = <
+  TError = ErrorType<void | UnauthorizedErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof chatWithPersona>>,
+    Awaited<ReturnType<typeof upgrade>>,
     TError,
-    { data: BodyType<ChatRequestBody> },
+    { data: BodyType<UpgradeBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
-  Awaited<ReturnType<typeof chatWithPersona>>,
+  Awaited<ReturnType<typeof upgrade>>,
   TError,
-  { data: BodyType<ChatRequestBody> },
+  { data: BodyType<UpgradeBody> },
   TContext
 > => {
-  return useMutation(getChatWithPersonaMutationOptions(options));
+  return useMutation(getUpgradeMutationOptions(options));
 };
 
 /**
- * @summary Generate AI feedback for a completed conversation
+ * @summary Restore subscription state from Entitlements
  */
-export const getGenerateFeedbackUrl = () => {
-  return `/api/mirror-play/feedback`;
+export const getRestoreUrl = () => {
+  return `/api/mirror-play/restore`;
 };
 
-export const generateFeedback = async (
-  feedbackRequestBody: FeedbackRequestBody,
+export const restore = async (
   options?: RequestInit,
-): Promise<FeedbackResponse> => {
-  return customFetch<FeedbackResponse>(getGenerateFeedbackUrl(), {
+): Promise<RestoreResponse> => {
+  return customFetch<RestoreResponse>(getRestoreUrl(), {
     ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(feedbackRequestBody),
   });
 };
 
-export const getGenerateFeedbackMutationOptions = <
-  TError = ErrorType<unknown>,
+export const getRestoreMutationOptions = <
+  TError = ErrorType<UnauthorizedErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof generateFeedback>>,
+    Awaited<ReturnType<typeof restore>>,
     TError,
-    { data: BodyType<FeedbackRequestBody> },
+    void,
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof generateFeedback>>,
+  Awaited<ReturnType<typeof restore>>,
   TError,
-  { data: BodyType<FeedbackRequestBody> },
+  void,
   TContext
 > => {
-  const mutationKey = ["generateFeedback"];
+  const mutationKey = ["restore"];
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation &&
       "mutationKey" in options.mutation &&
@@ -566,42 +1158,40 @@ export const getGenerateFeedbackMutationOptions = <
     : { mutation: { mutationKey }, request: undefined };
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof generateFeedback>>,
-    { data: BodyType<FeedbackRequestBody> }
-  > = (props) => {
-    const { data } = props ?? {};
-
-    return generateFeedback(data, requestOptions);
+    Awaited<ReturnType<typeof restore>>,
+    void
+  > = () => {
+    return restore(requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
-export type GenerateFeedbackMutationResult = NonNullable<
-  Awaited<ReturnType<typeof generateFeedback>>
+export type RestoreMutationResult = NonNullable<
+  Awaited<ReturnType<typeof restore>>
 >;
-export type GenerateFeedbackMutationBody = BodyType<FeedbackRequestBody>;
-export type GenerateFeedbackMutationError = ErrorType<unknown>;
+
+export type RestoreMutationError = ErrorType<UnauthorizedErrorResponse>;
 
 /**
- * @summary Generate AI feedback for a completed conversation
+ * @summary Restore subscription state from Entitlements
  */
-export const useGenerateFeedback = <
-  TError = ErrorType<unknown>,
+export const useRestore = <
+  TError = ErrorType<UnauthorizedErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof generateFeedback>>,
+    Awaited<ReturnType<typeof restore>>,
     TError,
-    { data: BodyType<FeedbackRequestBody> },
+    void,
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
-  Awaited<ReturnType<typeof generateFeedback>>,
+  Awaited<ReturnType<typeof restore>>,
   TError,
-  { data: BodyType<FeedbackRequestBody> },
+  void,
   TContext
 > => {
-  return useMutation(getGenerateFeedbackMutationOptions(options));
+  return useMutation(getRestoreMutationOptions(options));
 };

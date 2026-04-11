@@ -1,13 +1,13 @@
-import React, { useEffect, useState } from "react";
+﻿import React, { useEffect, useState } from "react";
 import {
   Dimensions,
   Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import AnimatedPressable from "@/components/AnimatedPressable";
 import Animated, {
   Easing,
   FadeIn,
@@ -77,7 +77,7 @@ export default function RewardOverlay({ visible, reward, onDismiss }: Props) {
             <Animated.View entering={FadeInUp.delay(200)} style={styles.headerArea}>
               {reward.leveledUp ? (
                 <>
-                  <Text style={styles.levelUpEmoji}>🎉</Text>
+                  <Text style={styles.levelUpEmoji}>{`\u{1F389}`}</Text>
                   <Text style={styles.levelUpTitle}>Level Up!</Text>
                   <Text style={styles.levelUpSub}>
                     You reached Level {reward.newLevel}
@@ -85,7 +85,7 @@ export default function RewardOverlay({ visible, reward, onDismiss }: Props) {
                 </>
               ) : (
                 <>
-                  <Text style={styles.xpEmoji}>⚡</Text>
+                  <Text style={styles.xpEmoji}>{`\u26A1`}</Text>
                   <Text style={styles.xpTitle}>+{reward.xpEarned} XP</Text>
                 </>
               )}
@@ -134,7 +134,7 @@ export default function RewardOverlay({ visible, reward, onDismiss }: Props) {
             {/* Streak */}
             {reward.currentStreak > 0 && (
               <Animated.View entering={FadeInDown.delay(750)} style={styles.streakCard}>
-                <Text style={styles.streakEmoji}>🔥</Text>
+                  <Text style={styles.streakEmoji}>{`\u{1F525}`}</Text>
                 <View style={styles.streakInfo}>
                   <Text style={styles.streakCount}>
                     {reward.currentStreak} Day Streak
@@ -150,7 +150,7 @@ export default function RewardOverlay({ visible, reward, onDismiss }: Props) {
             {reward.newAchievements.length > 0 && (
               <Animated.View entering={FadeInDown.delay(900)} style={styles.achieveSection}>
                 <Text style={styles.achieveTitle}>
-                  🏆 Achievement{reward.newAchievements.length > 1 ? "s" : ""} Unlocked!
+                  {`\u{1F3C6}`} Achievement{reward.newAchievements.length > 1 ? "s" : ""} Unlocked!
                 </Text>
                 {reward.newAchievements.map((a, i) => (
                   <View key={i} style={styles.achieveRow}>
@@ -175,10 +175,16 @@ export default function RewardOverlay({ visible, reward, onDismiss }: Props) {
           </ScrollView>
 
           {/* Dismiss */}
-          <Pressable onPress={onDismiss} style={styles.dismissBtn}>
+          <AnimatedPressable
+            onPress={onDismiss}
+            style={styles.dismissBtn}
+            scaleDown={0.96}
+            accessibilityHint="Dismiss reward panel"
+            accessibilityLabel="Continue after reward"
+          >
             <Text style={styles.dismissText}>Continue</Text>
             <Feather name="arrow-right" size={16} color="#FFF" />
-          </Pressable>
+          </AnimatedPressable>
         </Animated.View>
       </View>
     </Modal>
@@ -192,7 +198,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
-    backgroundColor: Colors.palette.surface,
+    backgroundColor: Colors.palette.glassSurface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     maxHeight: "85%",
@@ -213,8 +219,8 @@ const styles = StyleSheet.create({
   levelUpTitle: {
     fontFamily: "Inter_700Bold",
     fontSize: 28,
-    color: "#FFD700",
-    textShadowColor: "#FFD70044",
+    color: Colors.palette.gold,
+    textShadowColor: Colors.palette.goldGlow,
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 12,
   },
@@ -238,17 +244,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   levelBadge: {
-    backgroundColor: "#FFD70022",
+    backgroundColor: Colors.palette.gold + "22",
     paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#FFD70044",
+    borderColor: Colors.palette.gold + "44",
   },
   levelText: {
     fontFamily: "Inter_700Bold",
     fontSize: 12,
-    color: "#FFD700",
+    color: Colors.palette.gold,
   },
   xpNumbers: {
     fontFamily: "Inter_500Medium",
@@ -258,7 +264,7 @@ const styles = StyleSheet.create({
   xpBarBg: {
     height: 10,
     borderRadius: 5,
-    backgroundColor: Colors.palette.slateBorder,
+    backgroundColor: Colors.palette.glassSurfaceStrong,
     overflow: "hidden",
   },
   xpBarFill: {
@@ -269,12 +275,12 @@ const styles = StyleSheet.create({
 
   /* Breakdown */
   breakdownCard: {
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: `${Colors.palette.glassSurface}E8`,
     borderRadius: 16,
     padding: 16,
     gap: 10,
     borderWidth: 1,
-    borderColor: Colors.palette.slateBorder,
+    borderColor: Colors.palette.glassBorder,
   },
   breakdownTitle: {
     fontFamily: "Inter_600SemiBold",
@@ -299,7 +305,7 @@ const styles = StyleSheet.create({
   },
   breakdownDivider: {
     height: 1,
-    backgroundColor: Colors.palette.slateBorder,
+    backgroundColor: Colors.palette.glassBorder,
     marginVertical: 2,
   },
   breakdownTotalLabel: {
@@ -318,23 +324,23 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: "#FF6B0015",
+    backgroundColor: `${Colors.palette.glassSurface}C8`,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: "#FF6B0033",
+    borderColor: Colors.palette.glassBorder,
   },
   streakEmoji: { fontSize: 28 },
   streakInfo: { gap: 2 },
   streakCount: {
     fontFamily: "Inter_700Bold",
     fontSize: 16,
-    color: "#FF8C42",
+    color: Colors.palette.warning,
   },
   streakRecord: {
     fontFamily: "Inter_500Medium",
     fontSize: 12,
-    color: "#FF8C42",
+    color: Colors.palette.warning,
     opacity: 0.8,
   },
 
@@ -345,7 +351,7 @@ const styles = StyleSheet.create({
   achieveTitle: {
     fontFamily: "Inter_700Bold",
     fontSize: 16,
-    color: "#FFD700",
+    color: Colors.palette.gold,
     textAlign: "center",
     marginBottom: 4,
   },
@@ -353,7 +359,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: Colors.palette.slateCard,
+    backgroundColor: `${Colors.palette.glassSurface}E4`,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,

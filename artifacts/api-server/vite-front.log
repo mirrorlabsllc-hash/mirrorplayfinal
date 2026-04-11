@@ -1,0 +1,13 @@
+
+> @workspace/mirror-play@0.0.0 dev C:\Users\levij\Downloads\Mirror-Play\artifacts\mirror-play
+> expo start --lan --port 0
+
+env: load .env
+env: export EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY EXPO_PUBLIC_API_URL
+Starting project at C:\Users\levij\Downloads\Mirror-Play\artifacts\mirror-play
+Starting Metro Bundler
+Waiting on http://localhost:11002
+Logs for your project will appear below.
+C:\Users\levij\Downloads\Mirror-Play\artifacts\mirror-play:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @workspace/mirror-play@0.0.0 dev: `expo start --lan --port 0`
+Exit status 3221225786

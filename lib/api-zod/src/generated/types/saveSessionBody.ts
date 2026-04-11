@@ -12,4 +12,5 @@ export interface SaveSessionBody {
   scenarioId: string;
   messages: ChatMessage[];
   feedback: FeedbackResponse;
+  sessionId?: string;
 }

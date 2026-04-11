@@ -21,9 +21,10 @@ export default function ScoreRing({
   size = 72,
   maxValue = 100,
 }: Props) {
+  const safeValue = typeof value === 'number' && !Number.isNaN(value) ? value : 0;
   const radius = (size - 8) / 2;
   const circumference = 2 * Math.PI * radius;
-  const filled = circumference * (value / maxValue);
+  const filled = circumference * (safeValue / maxValue);
 
   return (
     <View style={styles.container}>
@@ -37,7 +38,7 @@ export default function ScoreRing({
           cy={size / 2}
           r={radius}
           stroke={Colors.palette.slateBorder}
-          strokeWidth={6}
+          strokeWidth={7}
           fill="none"
         />
         <Circle
@@ -45,7 +46,7 @@ export default function ScoreRing({
           cy={size / 2}
           r={radius}
           stroke={color}
-          strokeWidth={6}
+          strokeWidth={7}
           fill="none"
           strokeDasharray={`${circumference} ${circumference}`}
           strokeLinecap="round"
@@ -56,7 +57,7 @@ export default function ScoreRing({
         <Text
           style={[styles.value, { color }]}
         >
-          {Number.isInteger(value) ? value : value.toFixed(1)}
+          {Number.isInteger(safeValue) ? safeValue : safeValue.toFixed(1)}
         </Text>
       </View>
       <Text style={styles.label}>{label}</Text>
@@ -78,7 +79,10 @@ const styles = StyleSheet.create({
   },
   value: {
     fontFamily: "Inter_700Bold",
-    fontSize: 19,
+    fontSize: 21,
+    textShadowColor: "rgba(0,0,0,0.4)",
+    textShadowRadius: 6,
+    textShadowOffset: { width: 0, height: 1 },
   },
   label: {
     fontFamily: "Inter_500Medium",

@@ -12,7 +12,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 interface Props {
-  value: number;
+  value?: number | null;
   from?: number;
   duration?: number;
   decimals?: number;
@@ -24,26 +24,28 @@ interface Props {
 const AnimatedText = Animated.createAnimatedComponent(Text);
 
 export default function AnimatedCounter({
-  value,
+  value: rawValue,
   from = 0,
   duration = 900,
   decimals = 0,
   style,
   delay: delayMs = 0,
 }: Props) {
-  const progress = useSharedValue(from);
-  const [display, setDisplay] = React.useState(from.toFixed(decimals));
+  const value = typeof rawValue === "number" && Number.isFinite(rawValue) ? rawValue : 0;
+  const safeFrom = typeof from === "number" && Number.isFinite(from) ? from : 0;
+  const progress = useSharedValue(safeFrom);
+  const [display, setDisplay] = React.useState(safeFrom.toFixed(decimals));
 
   useEffect(() => {
-    progress.value = from;
+    progress.value = safeFrom;
     progress.value = withDelay(
       delayMs,
       withTiming(value, { duration, easing: Easing.out(Easing.cubic) }),
     );
-  }, [value, from, duration, delayMs]);
+  }, [value, safeFrom, duration, delayMs]);
 
   useDerivedValue(() => {
-    const v = progress.value;
+    const v = typeof progress.value === "number" ? progress.value : 0;
     runOnJS(setDisplay)(v.toFixed(decimals));
   });
 
