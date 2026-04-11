@@ -1,0 +1,15 @@
+
+> workspace@0.0.0 dev C:\Users\levij\Downloads\Mirror-Play
+> corepack pnpm --parallel --filter @workspace/api-server --filter @workspace/mirror-play run dev
+
+Scope: 2 of 12 workspace projects
+artifacts/api-server dev$ tsx ./src/index.ts
+artifacts/mirror-play dev$ expo start --lan --port 0
+artifacts/mirror-play dev: env: load .env
+artifacts/mirror-play dev: env: export EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY EXPO_PUBLIC_API_URL
+artifacts/mirror-play dev: Starting project at C:\Users\levij\Downloads\Mirror-Play\artifacts\mirror-play
+artifacts/api-server dev: PORT not set. Falling back to default port 8080.
+artifacts/api-server dev: Server listening on 0.0.0.0:8080
+artifacts/mirror-play dev: Starting Metro Bundler
+artifacts/mirror-play dev: Waiting on http://localhost:11001
+artifacts/mirror-play dev: Logs for your project will appear below.

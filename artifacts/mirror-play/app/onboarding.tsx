@@ -1,7 +1,6 @@
-﻿import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   PanResponder,
-  type GestureResponderEvent,
   type LayoutChangeEvent,
   Platform,
   ScrollView,
@@ -11,16 +10,8 @@ import {
   View,
 } from "react-native";
 import Animated, {
-  Easing,
   FadeIn,
   FadeInDown,
-  FadeInUp,
-  ZoomIn,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
 } from "react-native-reanimated";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
@@ -33,6 +24,8 @@ import Colors from "@/constants/colors";
 import { getApiUrl } from "@/lib/query-client";
 import { authHeaders } from "@/lib/supabase";
 
+/* ───── Public exports consumed by index.tsx ───── */
+
 export const ONBOARDING_COMPLETE_KEY = "mirror_play_onboarding_completed_at";
 
 let skippedOnboardingAllowance = false;
@@ -43,7 +36,9 @@ export function consumeSkippedOnboardingAllowance(): boolean {
   return true;
 }
 
-const TOTAL_STEPS = 4;
+/* ───── Data ───── */
+
+const TOTAL_STEPS = 3; // breakdown → focus → intensity
 
 const BREAKDOWN_OPTIONS = [
   { value: "defensive", label: "I get defensive fast" },
@@ -70,6 +65,25 @@ const INTENSITY_LABELS = [
 
 function getIntensityLabel(value: number): string {
   return INTENSITY_LABELS.find((item) => value <= item.max)?.label ?? "Volatile";
+}
+
+/* ───── Sub-components ───── */
+
+function ProgressDots({ current, total }: { current: number; total: number }) {
+  return (
+    <View style={styles.dotsRow}>
+      {Array.from({ length: total }).map((_, i) => (
+        <View
+          key={i}
+          style={[
+            styles.dot,
+            i === current && styles.dotActive,
+            i < current && styles.dotDone,
+          ]}
+        />
+      ))}
+    </View>
+  );
 }
 
 function OptionCard({
@@ -108,7 +122,11 @@ function IntensitySlider({
     const width = trackWidthRef.current;
     if (!width) return;
     const pct = Math.max(0, Math.min(1, locationX / width));
-    onChange(Math.round(pct * 100));
+    const next = Math.round(pct * 100);
+    if (next !== value) {
+      Haptics.selectionAsync();
+      onChange(next);
+    }
   };
 
   const responder = useMemo(
@@ -126,22 +144,12 @@ function IntensitySlider({
     trackWidthRef.current = event.nativeEvent.layout.width;
   };
 
-  const onPressTrack = (event: GestureResponderEvent) => {
-    updateFromLocation(event.nativeEvent.locationX);
-  };
-
   return (
     <View style={styles.sliderWrap}>
-      <AnimatedPressable
-        onPress={onPressTrack}
-        scaleDown={0.99}
-        accessibilityHint="Tap or drag to set your conversation intensity"
-      >
-        <View onLayout={onLayout} style={styles.sliderTrack} {...responder.panHandlers}>
-          <View style={[styles.sliderFill, { width: `${value}%` }]} />
-          <View style={[styles.sliderThumb, { left: `${value}%` }]} />
-        </View>
-      </AnimatedPressable>
+      <View onLayout={onLayout} style={styles.sliderTrack} {...responder.panHandlers}>
+        <View style={[styles.sliderFill, { width: `${value}%` }]} />
+        <View style={[styles.sliderThumb, { left: `${value}%` }]} />
+      </View>
       <View style={styles.sliderScale}>
         <Text style={styles.sliderScaleText}>Calm</Text>
         <Text style={styles.sliderScaleText}>Intense</Text>
@@ -150,16 +158,7 @@ function IntensitySlider({
   );
 }
 
-function Benefit({ icon, text }: { icon: keyof typeof Feather.glyphMap; text: string }) {
-  return (
-    <View style={styles.benefitRow}>
-      <View style={styles.benefitIcon}>
-        <Feather name={icon} size={18} color={Colors.palette.indigoLight} />
-      </View>
-      <Text style={styles.benefitText}>{text}</Text>
-    </View>
-  );
-}
+/* ───── Main screen ───── */
 
 export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
@@ -171,24 +170,10 @@ export default function OnboardingScreen() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const glowPulse = useSharedValue(0);
-  React.useEffect(() => {
-    glowPulse.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 2400, easing: Easing.inOut(Easing.ease) }),
-        withTiming(0, { duration: 2400, easing: Easing.inOut(Easing.ease) }),
-      ),
-      -1,
-      false,
-    );
-  }, []);
-  const heroGlowStyle = useAnimatedStyle(() => ({
-    opacity: 0.2 + glowPulse.value * 0.5,
-    transform: [{ scale: 1 + glowPulse.value * 0.08 }],
-  }));
-
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+
+  /* ── Actions ── */
 
   async function handleSkip() {
     skippedOnboardingAllowance = true;
@@ -199,29 +184,29 @@ export default function OnboardingScreen() {
   async function handleNext() {
     setError(null);
 
-    if (step === 1 && !breakdownArea) {
+    if (step === 0 && !breakdownArea) {
       setError("Pick the one that shows up most.");
       return;
     }
-
-    if (step === 2 && !focusArea) {
+    if (step === 1 && !focusArea) {
       setError("Choose what you want to work on first.");
       return;
     }
 
+    // Advance if not last step
     if (step < TOTAL_STEPS - 1) {
       await Haptics.selectionAsync();
-      setStep((current) => current + 1);
+      setStep((s) => s + 1);
       return;
     }
 
+    // Final step — save preferences
     if (!breakdownArea || !focusArea) {
       setError("Your focus answers are required.");
       return;
     }
 
     setSaving(true);
-
     try {
       const response = await fetch(
         `${getApiUrl()}api/mirror-play/profile/preferences`,
@@ -256,6 +241,8 @@ export default function OnboardingScreen() {
 
   const isLastStep = step === TOTAL_STEPS - 1;
 
+  /* ── Render ── */
+
   return (
     <LinearGradient
       colors={[Colors.palette.cosmicDepth, Colors.palette.surface, Colors.palette.cosmicSurface]}
@@ -263,15 +250,13 @@ export default function OnboardingScreen() {
       end={{ x: 1, y: 1 }}
       style={styles.gradientBg}
     >
-      <View style={[styles.container, { paddingTop: topPad + 12, paddingBottom: bottomPad + 12 }]}>
+      <View style={[styles.container, { paddingTop: topPad + 16, paddingBottom: bottomPad + 12 }]}>
 
-        {/* Lightweight progress + skip */}
-        <View style={styles.headerRow}>
-          <Text style={styles.stepCounter}>Step {step + 1} of {TOTAL_STEPS}</Text>
-          <AnimatedPressable onPress={handleSkip} style={styles.skipBtn} scaleDown={0.93} haptic>
-            <Text style={styles.skipText}>Skip</Text>
-          </AnimatedPressable>
-        </View>
+        {/* Minimal progress */}
+        <Animated.View entering={FadeIn.duration(300)} style={styles.headerRow}>
+          <ProgressDots current={step} total={TOTAL_STEPS} />
+          <Text style={styles.stepLabel}>Step {step + 1} of {TOTAL_STEPS}</Text>
+        </Animated.View>
 
         <ScrollView
           style={styles.content}
@@ -280,66 +265,17 @@ export default function OnboardingScreen() {
           bounces
           keyboardShouldPersistTaps="handled"
         >
-          {/* Step 0 \u2013 Welcome */}
+          {/* Screen 1 — Breakdown area */}
           {step === 0 ? (
-            <Animated.View entering={FadeIn.duration(400)} style={styles.stepWrap}>
-              <Animated.View
-                entering={ZoomIn.delay(100).duration(600).springify().damping(12).stiffness(110)}
-                style={styles.heroIconOuter}
-              >
-                <Animated.View style={[styles.heroGlowRing, heroGlowStyle]} />
-                <View style={styles.heroIconGlow}>
-                  <LinearGradient
-                    colors={[Colors.palette.indigo + "44", Colors.palette.lavender + "22", "transparent"]}
-                    style={StyleSheet.absoluteFill}
-                    start={{ x: 0.5, y: 0 }}
-                    end={{ x: 0.5, y: 1 }}
-                  />
-                  <View style={styles.heroIconInner}>
-                    <Feather name="shield" size={44} color={Colors.palette.indigoLight} />
-                  </View>
-                </View>
-              </Animated.View>
-              <Animated.Text entering={FadeInDown.delay(200).duration(350)} style={styles.eyebrow}>
-                Meet your training partner
-              </Animated.Text>
-              <Animated.Text entering={FadeInDown.delay(300).duration(400)} style={styles.title}>
-                Practice the conversations{"\n"}that usually throw you off.
-              </Animated.Text>
-              <Animated.Text entering={FadeInDown.delay(400).duration(400)} style={styles.body}>
-                Mirror Play tunes the agent to your pressure points so feedback feels like rehearsal, not generic chat.
-              </Animated.Text>
-              <Animated.View
-                entering={FadeInUp.delay(550).duration(500).springify().damping(14).stiffness(100)}
-                style={styles.benefitsCard}
-              >
-                {[
-                  { icon: "message-circle" as const, text: "Realistic back-and-forth under pressure" },
-                  { icon: "activity" as const, text: "Live meta on tone, state, and drift" },
-                  { icon: "target" as const, text: "Feedback on emotional control & clarity" },
-                ].map((b, i) => (
-                  <Animated.View
-                    key={b.icon}
-                    entering={FadeInDown.delay(700 + i * 120).duration(320).springify().damping(18)}
-                  >
-                    <Benefit icon={b.icon} text={b.text} />
-                  </Animated.View>
-                ))}
-              </Animated.View>
-            </Animated.View>
-          ) : null}
-
-          {/* Step 1 \u2013 Breakdown area */}
-          {step === 1 ? (
             <Animated.View entering={FadeInDown.duration(350).springify().damping(16)} style={styles.stepWrap}>
-              <Text style={styles.eyebrow}>Quick setup \u00b7 1 of 2</Text>
+              <Text style={styles.eyebrow}>Quick setup</Text>
               <Text style={styles.title}>Where do your conversations{"\n"}usually break down?</Text>
               <Text style={styles.sectionHint}>Pick the pressure point that shows up most.</Text>
               <View style={styles.optionList}>
                 {BREAKDOWN_OPTIONS.map((option, i) => (
                   <Animated.View
                     key={option.value}
-                    entering={FadeInDown.delay(60 + i * 50).duration(280).springify().damping(18)}
+                    entering={FadeInDown.delay(40 + i * 50).duration(280).springify().damping(18)}
                   >
                     <OptionCard
                       selected={breakdownArea === option.value}
@@ -352,17 +288,17 @@ export default function OnboardingScreen() {
             </Animated.View>
           ) : null}
 
-          {/* Step 2 \u2013 Focus area */}
-          {step === 2 ? (
+          {/* Screen 2 — Focus area */}
+          {step === 1 ? (
             <Animated.View entering={FadeInDown.duration(350).springify().damping(16)} style={styles.stepWrap}>
-              <Text style={styles.eyebrow}>Quick setup \u00b7 2 of 2</Text>
+              <Text style={styles.eyebrow}>Quick setup</Text>
               <Text style={styles.title}>What do you want to{"\n"}improve first?</Text>
               <Text style={styles.sectionHint}>This shapes how the agent challenges you.</Text>
               <View style={styles.optionList}>
                 {FOCUS_OPTIONS.map((option, i) => (
                   <Animated.View
                     key={option.value}
-                    entering={FadeInDown.delay(60 + i * 50).duration(280).springify().damping(18)}
+                    entering={FadeInDown.delay(40 + i * 50).duration(280).springify().damping(18)}
                   >
                     <OptionCard
                       selected={focusArea === option.value}
@@ -375,10 +311,10 @@ export default function OnboardingScreen() {
             </Animated.View>
           ) : null}
 
-          {/* Step 3 \u2013 Intensity calibration */}
-          {step === 3 ? (
+          {/* Screen 3 — Intensity calibration */}
+          {step === 2 ? (
             <Animated.View entering={FadeInDown.duration(350).springify().damping(16)} style={styles.stepWrap}>
-              <Text style={styles.eyebrow}>Calibration</Text>
+              <Text style={styles.eyebrow}>Calibrate</Text>
               <Text style={styles.title}>How intense are your{"\n"}typical conversations?</Text>
               <Text style={styles.body}>
                 Set the baseline so the agent matches the emotional temperature you want to train for.
@@ -411,12 +347,14 @@ export default function OnboardingScreen() {
           ) : null}
         </ScrollView>
 
+        {/* Error toast */}
         {error ? (
           <Animated.View entering={FadeInDown.duration(200)} style={styles.errorToast}>
             <Text style={styles.errorText}>{error}</Text>
           </Animated.View>
         ) : null}
 
+        {/* Sticky bottom CTA + ghost skip */}
         <View style={styles.actions}>
           <AnimatedPressable
             onPress={handleNext}
@@ -440,129 +378,89 @@ export default function OnboardingScreen() {
             </Text>
             {!saving ? <Feather name="arrow-right" size={18} color={Colors.palette.textPrimary} /> : null}
           </AnimatedPressable>
+
+          <AnimatedPressable onPress={handleSkip} scaleDown={0.95} haptic style={styles.skipLink}>
+            <Text style={styles.skipLinkText}>Skip for now</Text>
+          </AnimatedPressable>
         </View>
       </View>
     </LinearGradient>
   );
 }
 
+/* ───── Styles ───── */
+
 const styles = StyleSheet.create({
   gradientBg: { flex: 1 },
-  container: { flex: 1, paddingHorizontal: 20 },
+  container: { flex: 1, paddingHorizontal: 24 },
 
+  /* Header / progress */
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 18,
-    paddingHorizontal: 4,
+    gap: 10,
+    marginBottom: 28,
+    paddingHorizontal: 2,
   },
-  stepCounter: {
+  dotsRow: { flexDirection: "row", gap: 6 },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.palette.glassBorderStrong,
+  },
+  dotActive: {
+    width: 22,
+    borderRadius: 4,
+    backgroundColor: Colors.palette.indigo,
+  },
+  dotDone: {
+    backgroundColor: Colors.palette.indigo + "66",
+  },
+  stepLabel: {
     fontFamily: "Inter_500Medium",
-    fontSize: 13,
+    fontSize: 12,
     color: Colors.palette.textMuted,
     letterSpacing: 0.3,
   },
-  skipBtn: { paddingVertical: 4, paddingHorizontal: 8, borderRadius: 8 },
-  skipText: { fontFamily: "Inter_500Medium", fontSize: 13, color: Colors.palette.textMuted },
 
+  /* Content area */
   content: { flex: 1 },
-  contentInner: { flexGrow: 1, paddingBottom: 8 },
-  stepWrap: { flexGrow: 1, gap: 12 },
+  contentInner: { flexGrow: 1, paddingBottom: 12 },
+  stepWrap: { flexGrow: 1, gap: 16 },
 
-  heroIconOuter: { alignItems: "center", justifyContent: "center", marginBottom: 16, marginTop: 8 },
-  heroGlowRing: {
-    position: "absolute",
-    width: 140,
-    height: 140,
-    borderRadius: 48,
-    backgroundColor: Colors.palette.indigo + "10",
-    borderWidth: 1,
-    borderColor: Colors.palette.indigo + "18",
-  },
-  heroIconGlow: {
-    width: 108,
-    height: 108,
-    borderRadius: 36,
-    alignItems: "center",
-    justifyContent: "center",
-    position: "relative",
-    overflow: "hidden",
-    backgroundColor: Colors.palette.glassSurfaceStrong,
-    borderWidth: 1.5,
-    borderColor: Colors.palette.indigo + "44",
-    shadowColor: Colors.palette.indigo,
-    shadowOpacity: 0.6,
-    shadowOffset: { width: 0, height: 12 },
-    shadowRadius: 28,
-    elevation: 12,
-  },
-  heroIconInner: {
-    width: "100%",
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-    position: "relative",
-    zIndex: 1,
-  },
-
+  /* Typography */
   eyebrow: {
     fontFamily: "Inter_600SemiBold",
     fontSize: 12,
     letterSpacing: 1.5,
     textTransform: "uppercase",
     color: Colors.palette.indigoLight,
-    marginBottom: 6,
+    marginBottom: 2,
   },
   title: {
     fontFamily: "Inter_700Bold",
     fontSize: 26,
     lineHeight: 34,
     color: Colors.palette.textPrimary,
-    marginBottom: 8,
     letterSpacing: -0.6,
+    marginBottom: 4,
   },
   body: {
     fontFamily: "Inter_400Regular",
     fontSize: 15,
     lineHeight: 23,
     color: Colors.palette.textSecondary,
-    marginBottom: 16,
+    marginBottom: 12,
   },
   sectionHint: {
     fontFamily: "Inter_400Regular",
     fontSize: 14,
     color: Colors.palette.textSecondary,
-    marginBottom: 14,
+    marginBottom: 8,
   },
 
-  benefitsCard: {
-    backgroundColor: Colors.palette.glassSurface + "CC",
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: Colors.palette.glassBorder,
-    padding: 18,
-    gap: 14,
-    overflow: "hidden",
-    marginTop: 4,
-  },
-  benefitRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  benefitIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 14,
-    backgroundColor: Colors.palette.indigo + "22",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  benefitText: {
-    flex: 1,
-    fontFamily: "Inter_500Medium",
-    fontSize: 14,
-    lineHeight: 21,
-    color: Colors.palette.textPrimary,
-  },
-
+  /* Option cards */
   optionList: { gap: 10 },
   optionCard: {
     flexDirection: "row",
@@ -577,12 +475,12 @@ const styles = StyleSheet.create({
   },
   optionCardSelected: {
     borderColor: Colors.palette.indigo,
-    backgroundColor: Colors.palette.indigo + "18",
+    backgroundColor: Colors.palette.indigo + "14",
     shadowColor: Colors.palette.indigo,
-    shadowOpacity: 0.4,
-    shadowOffset: { width: 0, height: 6 },
-    shadowRadius: 20,
-    elevation: 5,
+    shadowOpacity: 0.35,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 16,
+    elevation: 4,
   },
   optionDot: {
     width: 20,
@@ -604,19 +502,20 @@ const styles = StyleSheet.create({
   },
   optionLabelSelected: { color: Colors.palette.textPrimary },
 
+  /* Intensity card */
   intensityCard: {
     backgroundColor: Colors.palette.glassSurface,
     borderRadius: 22,
     borderWidth: 1,
     borderColor: Colors.palette.glassBorder,
-    padding: 24,
-    marginBottom: 14,
+    padding: 28,
+    marginBottom: 18,
   },
   intensityHeader: {
     flexDirection: "row",
     alignItems: "baseline",
     justifyContent: "space-between",
-    marginBottom: 20,
+    marginBottom: 24,
   },
   intensityValue: {
     fontFamily: "Inter_700Bold",
@@ -626,17 +525,18 @@ const styles = StyleSheet.create({
   },
   intensityLabel: { fontFamily: "Inter_600SemiBold", fontSize: 14, color: Colors.palette.warning },
 
-  sliderWrap: { gap: 12, paddingTop: 8, paddingBottom: 4 },
+  /* Slider — larger & more touch-friendly */
+  sliderWrap: { gap: 14, paddingTop: 4, paddingBottom: 4 },
   sliderTrack: {
-    height: 20,
-    borderRadius: 999,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: Colors.palette.glassSurfaceStrong,
-    overflow: "hidden",
+    overflow: "visible",
     justifyContent: "center",
     borderWidth: 1,
     borderColor: Colors.palette.glassBorder,
     shadowColor: Colors.palette.indigo,
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.2,
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 14,
     elevation: 4,
@@ -646,37 +546,38 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    shadowColor: Colors.palette.indigoLight,
-    shadowOpacity: 0.35,
-    shadowOffset: { width: 0, height: 0 },
-    shadowRadius: 8,
-    borderRadius: 999,
+    borderRadius: 14,
     backgroundColor: Colors.palette.indigo,
+    shadowColor: Colors.palette.indigoLight,
+    shadowOpacity: 0.4,
+    shadowOffset: { width: 0, height: 0 },
+    shadowRadius: 10,
   },
   sliderThumb: {
     position: "absolute",
-    marginLeft: -24,
-    width: 48,
-    height: 48,
-    shadowColor: Colors.palette.indigo,
-    shadowOpacity: 0.6,
-    shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 16,
-    elevation: 8,
-    borderRadius: 999,
+    marginLeft: -28,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: Colors.palette.textPrimary,
     borderWidth: 4,
     borderColor: Colors.palette.indigo,
     top: -14,
+    shadowColor: Colors.palette.indigo,
+    shadowOpacity: 0.6,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 18,
+    elevation: 8,
   },
-  sliderScale: { flexDirection: "row", justifyContent: "space-between", marginTop: 10 },
+  sliderScale: { flexDirection: "row", justifyContent: "space-between", marginTop: 6 },
   sliderScaleText: { fontFamily: "Inter_500Medium", fontSize: 12, color: Colors.palette.textMuted },
 
+  /* Note input */
   noteCard: { gap: 10 },
   noteLabel: { fontFamily: "Inter_600SemiBold", fontSize: 14, color: Colors.palette.textSecondary },
   noteOptional: { fontFamily: "Inter_400Regular", fontSize: 12, color: Colors.palette.textMuted },
   noteInput: {
-    minHeight: 80,
+    minHeight: 72,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: Colors.palette.glassBorder,
@@ -691,6 +592,7 @@ const styles = StyleSheet.create({
     textAlign: "left",
   },
 
+  /* Error toast */
   errorToast: {
     backgroundColor: Colors.palette.danger + "22",
     borderColor: Colors.palette.danger + "44",
@@ -707,7 +609,8 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 
-  actions: { marginTop: 8 },
+  /* Bottom actions */
+  actions: { marginTop: 8, gap: 12 },
   primaryBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -718,17 +621,27 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.palette.glassBorderStrong,
     shadowColor: Colors.palette.indigo,
-    shadowOpacity: 0.55,
-    shadowOffset: { width: 0, height: 10 },
-    shadowRadius: 28,
+    shadowOpacity: 0.5,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 24,
     elevation: 10,
     overflow: "hidden",
   },
-  primaryBtnDisabled: { opacity: 0.7 },
+  primaryBtnDisabled: { opacity: 0.65 },
   primaryBtnText: {
     fontFamily: "Inter_600SemiBold",
     fontSize: 17,
     letterSpacing: 0.3,
     color: Colors.palette.textPrimary,
+  },
+  skipLink: {
+    alignSelf: "center",
+    paddingVertical: 6,
+    paddingHorizontal: 16,
+  },
+  skipLinkText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 13,
+    color: Colors.palette.textMuted,
   },
 });

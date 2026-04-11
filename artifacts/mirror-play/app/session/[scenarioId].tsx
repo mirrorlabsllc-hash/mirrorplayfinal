@@ -253,9 +253,19 @@ export default function SessionScreen() {
               setLiveTopics([]);
             }
 
-            if (parsed.content || parsed.response) {
-              const chunk = parsed.content ?? parsed.response;
-              fullContent += chunk;
+            const chunkContent =
+              parsed.content ??
+              parsed.response ??
+              parsed.message ??
+              parsed.text ??
+              "";
+
+            console.log("PARSED CHUNK:", parsed);
+            console.log("PARSED KEYS:", Object.keys(parsed || {}));
+            console.log("CHUNK CONTENT:", chunkContent);
+
+            if (chunkContent) {
+              fullContent += chunkContent;
               if (!assistantAdded) {
                 setShowTyping(false);
                 setMessages((prev) => [
@@ -341,7 +351,7 @@ export default function SessionScreen() {
         if (hasPlaceholder) {
           return prev.map((m) =>
             m.id === assistantId
-              ? { ...m, content: m.content || errContent }
+              ? { ...m, content: errContent }
               : m,
           );
         }
@@ -432,7 +442,9 @@ export default function SessionScreen() {
     }
   }
 
-  const reversedMessages = [...messages].reverse();
+  const reversedMessages = [...messages].reverse().filter(
+    (msg) => msg.content?.trim() !== "..."
+  );
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const canEnd = messages.filter((m) => m.role === "user").length >= 2;
@@ -444,21 +456,8 @@ export default function SessionScreen() {
   const hasPreview = Boolean(liveMetaPreview);
 
   if (loadingFeedback) {
-    return (
-      <View style={[styles.container, styles.centered]}>
-        <View style={styles.loadingCard}>
-          <View style={styles.thinkingDots}>
-            <View style={styles.thinkingDot} />
-            <View style={styles.thinkingDot} />
-            <View style={styles.thinkingDot} />
-          </View>
-          <Text style={styles.loadingTitle}>Analyzing your conversation</Text>
-          <Text style={styles.loadingSubtitle}>
-            Generating personalized feedback\u2026
-          </Text>
-        </View>
-      </View>
-    );
+    const AnalyzingIndicator = require("@/components/AnalyzingIndicator").default;
+    return <AnalyzingIndicator />;
   }
 
   return (

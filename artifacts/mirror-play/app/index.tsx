@@ -1048,7 +1048,7 @@ function StatsCard({ stats }: { stats: UserStats }) {
       label: "Effectiveness",
       value: stats.averageEffectiveness ?? 0,
       delta: safeDelta("effectiveness"),
-      color: Colors.palette.lavender,
+      color: Colors.palette.indigoLight,
     },
   ];
 

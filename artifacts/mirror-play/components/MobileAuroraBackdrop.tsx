@@ -49,41 +49,41 @@ export default function MobileAuroraBackdrop() {
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
       />
-      <Animated.View style={[styles.orb, styles.orbSandstone, orbAStyle]} />
-      <Animated.View style={[styles.orb, styles.orbLavender, orbBStyle]} />
+      <Animated.View style={[styles.orb, styles.orbCharcoal, orbAStyle]} />
+      <Animated.View style={[styles.orb, styles.orbIndigo, orbBStyle]} />
     </View>
   );
 }
 
 const Bg = {
-  top: "#0D0D0F",
-  mid: "#111114",
-  deep: "#1A1A1F",
+  top: "#0A0A0C",
+  mid: "#0C0C10",
+  deep: "#141418",
 } as const;
 
 const styles = StyleSheet.create({
   root: {
     ...StyleSheet.absoluteFillObject,
     overflow: "hidden",
-    backgroundColor: "#0D0D0F",
+    backgroundColor: "#0A0A0C",
   },
   orb: {
     position: "absolute",
     borderRadius: 9999,
-    opacity: 0.35,
+    opacity: 0.3,
   },
-  orbSandstone: {
+  orbCharcoal: {
     width: SCREEN_W * 1.2,
     height: SCREEN_H * 0.5,
     left: -SCREEN_W * 0.3,
     top: -SCREEN_H * 0.15,
-    backgroundColor: "rgba(216,203,176,0.10)",
+    backgroundColor: "rgba(30,30,48,0.25)",
   },
-  orbLavender: {
+  orbIndigo: {
     width: SCREEN_W * 0.9,
     height: SCREEN_H * 0.45,
     right: -SCREEN_W * 0.25,
     bottom: -SCREEN_H * 0.1,
-    backgroundColor: "rgba(196,184,211,0.08)",
+    backgroundColor: "rgba(99,102,241,0.06)",
   },
 });

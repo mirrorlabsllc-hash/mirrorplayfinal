@@ -1,103 +1,102 @@
 const palette = {
-  // Foundation — deep warm dark
-  ivory: "#0D0D0F",
-  ivoryWarm: "#131316",
-  ivoryDeep: "#1A1A1F",
-  parchment: "#222228",
+  // Foundation — near-black
+  ivory: "#0A0A0C",
+  ivoryWarm: "#0E0E11",
+  ivoryDeep: "#141418",
+  parchment: "#1A1A20",
 
-  // Surfaces — layered dark
-  surface: "#0D0D0F",
-  surfaceWhite: "#18181C",
-  surfaceElevated: "#1E1E24",
-  surfacePressed: "#2A2A32",
+  // Surfaces — layered charcoal / graphite
+  surface: "#0A0A0C",
+  surfaceWhite: "#141418",
+  surfaceElevated: "#1A1A20",
+  surfacePressed: "#242430",
   surfaceBorder: "rgba(255,255,255,0.06)",
   surfaceBorderStrong: "rgba(255,255,255,0.12)",
 
-  // Backwards-compat aliases for old glass* / cosmic* / slate* tokens
-  // NOTE: glass* must stay hex — many files concat hex alpha (e.g. glassSurface + "E8")
-  cosmicDepth: "#0D0D0F",
-  cosmicSurface: "#131316",
-  cosmicSurfaceStrong: "#1A1A1F",
-  cosmicVoid: "#0D0D0F",
-  glassSurface: "#18181C",
-  glassSurfaceStrong: "#222228",
-  glassSurfaceHover: "#2A2A32",
-  glassBorder: "#2C2C34",
-  glassBorderStrong: "#3A3A44",
-  glassGlow: "#3D3550",
-  slate: "#18181C",
-  slateCard: "#1E1E24",
-  slateBorder: "#2C2C34",
+  // Backwards-compat aliases — hex for alpha-concat usage
+  cosmicDepth: "#0A0A0C",
+  cosmicSurface: "#0E0E11",
+  cosmicSurfaceStrong: "#141418",
+  cosmicVoid: "#0A0A0C",
+  glassSurface: "#141418",
+  glassSurfaceStrong: "#1A1A20",
+  glassSurfaceHover: "#242430",
+  glassBorder: "#262630",
+  glassBorderStrong: "#32323E",
+  glassGlow: "#2A2A3E",
+  slate: "#141418",
+  slateCard: "#1A1A20",
+  slateBorder: "#262630",
 
-  // Sandstone — primary warm accent
-  sandstone: "#D8CBB0",
-  sandstoneLight: "#E5DBC5",
-  sandstoneDark: "#C4B497",
-  sandstoneGlow: "rgba(216,203,176,0.18)",
-  sandstoneSoft: "rgba(216,203,176,0.08)",
+  // Sandstone — warm accent (retained, desaturated slightly)
+  sandstone: "#C8BBAA",
+  sandstoneLight: "#D6CCB8",
+  sandstoneDark: "#B0A290",
+  sandstoneGlow: "rgba(200,187,170,0.14)",
+  sandstoneSoft: "rgba(200,187,170,0.06)",
 
   // Warm Gray — secondary accent
-  warmGray: "#8A8279",
-  warmGrayLight: "#A39B92",
-  warmGrayMuted: "#6E675F",
-  warmGrayFaint: "#3A3632",
+  warmGray: "#7A7570",
+  warmGrayLight: "#928D88",
+  warmGrayMuted: "#5E5A55",
+  warmGrayFaint: "#302C28",
 
   // Charcoal — deep emphasis
-  charcoal: "#0D0D0F",
-  charcoalLight: "#18181C",
-  charcoalMuted: "#2A2A32",
-  charcoalSoft: "rgba(255,255,255,0.04)",
+  charcoal: "#0A0A0C",
+  charcoalLight: "#141418",
+  charcoalMuted: "#242430",
+  charcoalSoft: "rgba(255,255,255,0.03)",
 
-  // Desaturated Lavender — feature accent
-  lavender: "#C4B8D3",
-  lavenderLight: "#D6CDE3",
-  lavenderDark: "#A898BF",
-  lavenderGlow: "rgba(196,184,211,0.20)",
-  lavenderSoft: "rgba(196,184,211,0.08)",
+  // Accent — blue-indigo (replaces lavender)
+  lavender: "#6366F1",
+  lavenderLight: "#818CF8",
+  lavenderDark: "#4F46E5",
+  lavenderGlow: "rgba(99,102,241,0.20)",
+  lavenderSoft: "rgba(99,102,241,0.06)",
 
-  // Backwards-compat: old indigo → lavender mapping
-  indigo: "#A898BF",
-  indigoLight: "#C4B8D3",
-  indigoDark: "#8E7DA8",
-  indigoGlow: "rgba(196,184,211,0.20)",
-  indigoSoft: "rgba(196,184,211,0.08)",
+  // Primary accent — indigo / controlled violet
+  indigo: "#6366F1",
+  indigoLight: "#818CF8",
+  indigoDark: "#4F46E5",
+  indigoGlow: "rgba(99,102,241,0.22)",
+  indigoSoft: "rgba(99,102,241,0.06)",
 
-  // Text hierarchy — light-on-dark
-  textPrimary: "#F0EDE8",
-  textSecondary: "#9A9490",
-  textMuted: "#6E675F",
-  textGhost: "#3A3632",
+  // Text hierarchy — cool-white on dark
+  textPrimary: "#EEEEF2",
+  textSecondary: "#8E8E9A",
+  textMuted: "#5A5A68",
+  textGhost: "#32323E",
 
-  // Semantic accents — vivid on dark
-  success: "#5FBF7E",
-  successGlow: "rgba(95,191,126,0.16)",
-  warning: "#E0AD4A",
-  warningGlow: "rgba(224,173,74,0.16)",
-  danger: "#D65B66",
-  dangerGlow: "rgba(214,91,102,0.16)",
-  electric: "#9A96D4",
-  electricGlow: "rgba(154,150,212,0.16)",
-  gold: "#D4B44E",
-  goldGlow: "rgba(212,180,78,0.14)",
+  // Semantic accents
+  success: "#34D399",
+  successGlow: "rgba(52,211,153,0.16)",
+  warning: "#FBBF24",
+  warningGlow: "rgba(251,191,36,0.16)",
+  danger: "#F87171",
+  dangerGlow: "rgba(248,113,113,0.16)",
+  electric: "#818CF8",
+  electricGlow: "rgba(129,140,248,0.16)",
+  gold: "#F59E0B",
+  goldGlow: "rgba(245,158,11,0.14)",
 
   // Difficulty
-  easy: "#5FBF7E",
-  medium: "#E0AD4A",
-  hard: "#D65B66",
+  easy: "#34D399",
+  medium: "#FBBF24",
+  hard: "#F87171",
 
-  // Gradient tuples — dark premium
-  gradientIndigo: ["#C4B8D3", "#A898BF"] as const,
-  gradientIndigoSoft: ["rgba(196,184,211,0.14)", "rgba(168,152,191,0.04)"] as const,
-  gradientCard: ["#1E1E24", "#18181C"] as const,
-  gradientSurface: ["#131316", "#0D0D0F"] as const,
-  gradientSuccess: ["#5FBF7E", "#4CA96A"] as const,
-  gradientCosmic: ["#0D0D0F", "#131316", "#1A1A1F"] as const,
-  gradientHero: ["#0D0D0F", "#111114", "#1A1A1F"] as const,
+  // Gradient tuples — dark + indigo accents
+  gradientIndigo: ["#6366F1", "#4F46E5"] as const,
+  gradientIndigoSoft: ["rgba(99,102,241,0.14)", "rgba(79,70,229,0.04)"] as const,
+  gradientCard: ["#1A1A20", "#141418"] as const,
+  gradientSurface: ["#0E0E11", "#0A0A0C"] as const,
+  gradientSuccess: ["#34D399", "#10B981"] as const,
+  gradientCosmic: ["#0A0A0C", "#0E0E11", "#141418"] as const,
+  gradientHero: ["#0A0A0C", "#0C0C10", "#141418"] as const,
   gradientGlass: ["rgba(255,255,255,0.04)", "rgba(255,255,255,0.01)"] as const,
-  gradientSandstone: ["#D8CBB0", "#C4B497"] as const,
-  gradientSandstoneSoft: ["rgba(216,203,176,0.14)", "rgba(196,180,151,0.04)"] as const,
-  gradientLavender: ["rgba(196,184,211,0.12)", "rgba(196,184,211,0.03)"] as const,
-  gradientWarm: ["#0D0D0F", "#131316", "#1A1A1F"] as const,
+  gradientSandstone: ["#C8BBAA", "#B0A290"] as const,
+  gradientSandstoneSoft: ["rgba(200,187,170,0.14)", "rgba(176,162,144,0.04)"] as const,
+  gradientLavender: ["rgba(99,102,241,0.12)", "rgba(99,102,241,0.03)"] as const,
+  gradientWarm: ["#0A0A0C", "#0E0E11", "#141418"] as const,
 };
 
 export default {
@@ -105,8 +104,8 @@ export default {
   light: {
     text: palette.textPrimary,
     background: palette.surface,
-    tint: palette.lavender,
+    tint: palette.indigo,
     tabIconDefault: palette.textMuted,
-    tabIconSelected: palette.lavender,
+    tabIconSelected: palette.indigo,
   },
 };

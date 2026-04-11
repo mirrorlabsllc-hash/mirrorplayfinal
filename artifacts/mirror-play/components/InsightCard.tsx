@@ -51,6 +51,41 @@ export const DAILY_INSIGHTS: Insight[] = [
     body: "Stating your limit with warmth ('I care about this, and I need…') keeps the relationship intact while protecting your space.",
     category: "Assertiveness",
   },
+  {
+    id: "ins-6",
+    emoji: "🗣️",
+    title: "Match tone, not volume",
+    body: "Lowering your voice when someone raises theirs creates a natural pull toward calm — the quieter speaker often sets the pace.",
+    category: "De-escalation",
+  },
+  {
+    id: "ins-7",
+    emoji: "👂",
+    title: "Listen past the words",
+    body: "When someone says 'it's fine,' check the body language. Asking 'What would make it actually fine?' shows you heard the real message.",
+    category: "Active Listening",
+  },
+  {
+    id: "ins-8",
+    emoji: "💬",
+    title: "Replace 'but' with 'and'",
+    body: "'I hear you, but…' erases everything before it. 'I hear you, and here's my take' validates both sides at once.",
+    category: "Phrasing",
+  },
+  {
+    id: "ins-9",
+    emoji: "🧭",
+    title: "Ask before advising",
+    body: "Saying 'Do you want my take, or do you just need to vent?' respects autonomy and prevents unsolicited advice from landing like criticism.",
+    category: "Empathy",
+  },
+  {
+    id: "ins-10",
+    emoji: "⚡",
+    title: "One sentence, one ask",
+    body: "Stacking multiple requests into a single message overwhelms the listener. Lead with the most important ask — the rest can follow.",
+    category: "Clarity",
+  },
 ];
 
 export function getTodaysInsight(): Insight {
