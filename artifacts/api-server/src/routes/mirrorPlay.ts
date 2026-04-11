@@ -244,6 +244,7 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: Request, res: 
       if (!content) continue;
 
       assistantResponse += content;
+
       const chunkPayload =
         metaEnabled
           ? writeUnlockedMetaState(
@@ -264,6 +265,11 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: Request, res: 
         updatedTopics: prep.topics,
         ...chunkPayload,
       });
+    }
+
+    // If the entire response is only ellipsis, substitute a natural fallback
+    if (assistantResponse.trim() === "...") {
+      assistantResponse = "I'm not sure what to say to that.";
     }
 
     const latencyMs = Date.now() - start;

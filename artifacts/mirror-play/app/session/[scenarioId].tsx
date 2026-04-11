@@ -97,6 +97,7 @@ export default function SessionScreen() {
 
     const currentMessages = [...messages];
     const userMsg: ChatMessage = { id: uid(), role: "user", content: text };
+    const assistantId = uid();
     setMessages((prev) => [...prev, userMsg]);
     setIsStreaming(true);
     setShowTyping(true);
@@ -252,29 +253,54 @@ export default function SessionScreen() {
               setLiveTopics([]);
             }
 
-            if (parsed.content || parsed.response) {
-              const chunk = parsed.content ?? parsed.response;
-              fullContent += chunk;
+            const chunkContent =
+              parsed.content ??
+              parsed.response ??
+              parsed.message ??
+              parsed.text ??
+              "";
+
+            console.log("PARSED CHUNK:", parsed);
+            console.log("PARSED KEYS:", Object.keys(parsed || {}));
+            console.log("CHUNK CONTENT:", chunkContent);
+
+            if (chunkContent) {
+              fullContent += chunkContent;
               if (!assistantAdded) {
                 setShowTyping(false);
                 setMessages((prev) => [
                   ...prev,
-                  { id: uid(), role: "assistant", content: fullContent },
+                  { id: assistantId, role: "assistant", content: fullContent },
                 ]);
                 assistantAdded = true;
               } else {
-                setMessages((prev) => {
-                  const updated = [...prev];
-                  updated[updated.length - 1] = {
-                    ...updated[updated.length - 1],
-                    content: fullContent,
-                  };
-                  return updated;
-                });
+                setMessages((prev) =>
+                  prev.map((msg) =>
+                    msg.id === assistantId
+                      ? { ...msg, content: fullContent }
+                      : msg,
+                  ),
+                );
               }
             }
           } catch {}
         }
+      }
+
+      // Stream ended — hide typing indicator in case no content chunks arrived
+      setShowTyping(false);
+
+      // If stream finished but never sent any content, show a fallback message
+      if (!assistantAdded) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: assistantId,
+            role: "assistant" as const,
+            content: "Sorry, I didn't get a response. Please try again.",
+          },
+        ]);
+        assistantAdded = true;
       }
 
       if (assistantAdded) {
@@ -315,17 +341,26 @@ export default function SessionScreen() {
       }
     } catch (error) {
       setShowTyping(false);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: uid(),
-          role: "assistant",
-          content:
-            error instanceof Error && error.message
-              ? error.message
-              : "Sorry, something went wrong.",
-        },
-      ]);
+      const errContent =
+        error instanceof Error && error.message
+          ? error.message
+          : "Sorry, something went wrong.";
+      setMessages((prev) => {
+        // If we already inserted the assistant bubble, replace its content
+        const hasPlaceholder = prev.some((m) => m.id === assistantId);
+        if (hasPlaceholder) {
+          return prev.map((m) =>
+            m.id === assistantId
+              ? { ...m, content: errContent }
+              : m,
+          );
+        }
+        // Otherwise append a new error message
+        return [
+          ...prev,
+          { id: assistantId, role: "assistant" as const, content: errContent },
+        ];
+      });
     } finally {
       setIsStreaming(false);
       setShowTyping(false);
@@ -407,7 +442,9 @@ export default function SessionScreen() {
     }
   }
 
-  const reversedMessages = [...messages].reverse();
+  const reversedMessages = [...messages].reverse().filter(
+    (msg) => msg.content?.trim() !== "..."
+  );
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const canEnd = messages.filter((m) => m.role === "user").length >= 2;
@@ -419,21 +456,8 @@ export default function SessionScreen() {
   const hasPreview = Boolean(liveMetaPreview);
 
   if (loadingFeedback) {
-    return (
-      <View style={[styles.container, styles.centered]}>
-        <View style={styles.loadingCard}>
-          <View style={styles.thinkingDots}>
-            <View style={styles.thinkingDot} />
-            <View style={styles.thinkingDot} />
-            <View style={styles.thinkingDot} />
-          </View>
-          <Text style={styles.loadingTitle}>Analyzing your conversation</Text>
-          <Text style={styles.loadingSubtitle}>
-            Generating personalized feedback\u2026
-          </Text>
-        </View>
-      </View>
-    );
+    const AnalyzingIndicator = require("@/components/AnalyzingIndicator").default;
+    return <AnalyzingIndicator />;
   }
 
   return (

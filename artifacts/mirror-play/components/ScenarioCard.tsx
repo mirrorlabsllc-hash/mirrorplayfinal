@@ -43,7 +43,9 @@ export default function ScenarioCard({ scenario, onPress, completed, locked, unl
   const iconName = categoryIcon[scenario.category] ?? "user";
   const diffColor = difficultyColor[scenario.difficulty] ?? Colors.palette.textMuted;
   const celebrationOpacity = useRef(new Animated.Value(0)).current;
+  const pulseOpacity = useRef(new Animated.Value(0)).current;
   const isAccessible = !locked;
+  const showPulse = !locked && !completed;
 
   useEffect(() => {
     if (celebrating) {
@@ -54,6 +56,19 @@ export default function ScenarioCard({ scenario, onPress, completed, locked, unl
       ]).start();
     }
   }, [celebrating]);
+
+  useEffect(() => {
+    if (showPulse) {
+      const loop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseOpacity, { toValue: 0.12, duration: 2000, useNativeDriver: true }),
+          Animated.timing(pulseOpacity, { toValue: 0, duration: 2000, useNativeDriver: true }),
+        ]),
+      );
+      loop.start();
+      return () => loop.stop();
+    }
+  }, [showPulse]);
 
   return (
     <AnimatedPressable
@@ -81,6 +96,13 @@ export default function ScenarioCard({ scenario, onPress, completed, locked, unl
             style={styles.completedGlow}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
+          />
+        )}
+
+        {showPulse && (
+          <Animated.View
+            style={[styles.pulseGlow, { opacity: pulseOpacity }]}
+            pointerEvents="none"
           />
         )}
 
@@ -154,8 +176,8 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.palette.glassSurface,
     borderRadius: 20,
-    padding: 20,
-    marginBottom: 14,
+    padding: 24,
+    marginBottom: 16,
     borderWidth: 1.2,
     borderColor: Colors.palette.glassBorderStrong,
     overflow: "hidden",
@@ -181,6 +203,13 @@ const styles = StyleSheet.create({
   completedGlow: {
     ...StyleSheet.absoluteFillObject,
     borderRadius: 16,
+  },
+  pulseGlow: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 16,
+    backgroundColor: Colors.palette.indigo + "10",
+    borderWidth: 1,
+    borderColor: Colors.palette.indigo + "22",
   },
   celebrationOverlay: {
     ...StyleSheet.absoluteFillObject,
@@ -253,7 +282,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 10,
+    marginBottom: 14,
   },
   categoryBadge: {
     flexDirection: "row",
@@ -282,17 +311,17 @@ const styles = StyleSheet.create({
   },
   name: {
     fontFamily: "Inter_700Bold",
-    fontSize: 18,
+    fontSize: 19,
     color: Colors.palette.textPrimary,
-    marginBottom: 6,
+    marginBottom: 8,
     letterSpacing: -0.2,
   },
   description: {
     fontFamily: "Inter_400Regular",
     fontSize: 14,
     color: Colors.palette.textSecondary,
-    lineHeight: 20,
-    marginBottom: 14,
+    lineHeight: 21,
+    marginBottom: 18,
   },
   footer: {
     flexDirection: "row",

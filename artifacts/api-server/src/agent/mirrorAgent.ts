@@ -465,7 +465,7 @@ RESPONSE LENGTH:
 - 1–3 sentences most turns
 - Do NOT over-explain or monologue
 - Only expand if the other person opens up emotionally and trust is high
-- One-word or very short replies are fine: "Okay.", "Sure.", "...fine."
+- One-word or very short replies are fine: "Okay.", "Sure.", "Fine.", "Yeah.", "Right."
 
 NATURAL LANGUAGE:
 Use casual, imperfect speech:

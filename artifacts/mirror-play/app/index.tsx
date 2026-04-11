@@ -34,6 +34,7 @@ import {
   ONBOARDING_COMPLETE_KEY,
   consumeSkippedOnboardingAllowance,
 } from "./onboarding";
+import { InsightCardCompact, getTodaysInsight } from "@/components/InsightCard";
 
 const CATEGORIES = ["All", "Career", "Personal", "Family", "Relationships"];
 const SOCIAL_PEEK = [
@@ -471,92 +472,6 @@ export default function ScenariosScreen() {
         </View>
       </View>
 
-      <Animated.View entering={FadeInUp.delay(50).duration(450).springify().damping(14).stiffness(100)}>
-        <LinearGradient
-          colors={[Colors.palette.glassSurface, Colors.palette.glassSurfaceHover]}
-          style={styles.heroCard}
-        >
-          <View style={styles.heroTextWrap}>
-            <Text style={styles.heroEyebrow}>Social feed preview</Text>
-            <Text style={styles.heroTitle}>Practice the scenario. Share the momentum.</Text>
-            <Text style={styles.heroSubcopy}>
-              Tap a scenario, post challenge reflections, and jump into follow-up drills.
-            </Text>
-          </View>
-          <View style={styles.heroActions}>
-            {gamificationProfile ? (
-              <View style={styles.heroStatPill}>
-                <Text style={styles.heroStatLabel}>Streak</Text>
-                <Text style={styles.heroStatValue}>{gamificationProfile.currentStreak}</Text>
-              </View>
-            ) : null}
-            <AnimatedPressable
-              onPress={() => router.push("/community")}
-              style={styles.heroCommunityBtn}
-              scaleDown={0.96}
-            >
-              <Feather name="users" size={15} color={Colors.palette.textPrimary} />
-              <Text style={styles.heroCommunityText}>Open Community</Text>
-            </AnimatedPressable>
-          </View>
-        </LinearGradient>
-      </Animated.View>
-
-      <View style={styles.quickNavRow}>
-        {socialBoosters.map((item, i) => (
-          <Animated.View key={item.id} entering={FadeInUp.delay(120 + i * 70).duration(350).springify().damping(16)}>
-          <AnimatedPressable
-            onPress={() => {
-              Haptics.selectionAsync();
-              if (item.route === "/community") {
-                router.push("/community");
-              } else {
-                router.push(item.route);
-              }
-            }}
-            style={styles.quickNavCard}
-            scaleDown={0.97}
-            haptic
-          >
-            <View style={styles.quickNavIconWrap}>
-              <Feather name={item.icon} size={15} color={Colors.palette.indigo} />
-            </View>
-            <View style={styles.quickNavTextWrap}>
-              <Text style={styles.quickNavTitle} numberOfLines={2}>
-                {item.title}
-              </Text>
-              <Text style={styles.quickNavSub} numberOfLines={2}>
-                {item.subtitle}
-              </Text>
-            </View>
-            <Text style={styles.quickNavBtn}>{item.button}</Text>
-          </AnimatedPressable>
-          </Animated.View>
-        ))}
-      </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.categoriesContent}
-        style={styles.categoriesBar}
-      >
-        {CATEGORIES.map((item) => {
-          const active = item === selectedCategory;
-          return (
-            <CategoryPill
-              key={item}
-              label={item}
-              active={active}
-              onPress={() => {
-                Haptics.selectionAsync();
-                setSelectedCategory(item);
-              }}
-            />
-          );
-        })}
-      </ScrollView>
-
       {loading ? (
         <View style={styles.centered}>
           <SkeletonLoader />
@@ -579,8 +494,105 @@ export default function ScenariosScreen() {
           data={filtered}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[styles.listContent, { paddingBottom: bottomPad + 20 }]}
+          showsVerticalScrollIndicator={false}
           ListHeaderComponent={
             <>
+              <Animated.View entering={FadeInUp.delay(50).duration(450).springify().damping(14).stiffness(100)}>
+                <LinearGradient
+                  colors={[Colors.palette.glassSurface, Colors.palette.glassSurfaceHover]}
+                  style={styles.heroCard}
+                >
+                  <View style={styles.heroTextWrap}>
+                    <Text style={styles.heroEyebrow}>Social feed preview</Text>
+                    <Text style={styles.heroTitle}>Practice the scenario. Share the momentum.</Text>
+                    <Text style={styles.heroSubcopy}>
+                      Tap a scenario, post challenge reflections, and jump into follow-up drills.
+                    </Text>
+                  </View>
+                  <View style={styles.heroActions}>
+                    {gamificationProfile ? (
+                      <View style={styles.heroStatPill}>
+                        <Text style={styles.heroStatLabel}>Streak</Text>
+                        <Text style={styles.heroStatValue}>{gamificationProfile.currentStreak}</Text>
+                      </View>
+                    ) : null}
+                    <AnimatedPressable
+                      onPress={() => router.push("/community")}
+                      style={styles.heroCommunityBtn}
+                      scaleDown={0.96}
+                    >
+                      <Feather name="users" size={15} color={Colors.palette.textPrimary} />
+                      <Text style={styles.heroCommunityText}>Open Community</Text>
+                    </AnimatedPressable>
+                  </View>
+                </LinearGradient>
+              </Animated.View>
+
+              <InsightCardCompact
+                insight={getTodaysInsight()}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  router.push("/insights" as Parameters<typeof router.push>[0]);
+                }}
+                delay={90}
+              />
+
+              <View style={styles.quickNavRow}>
+                {socialBoosters.map((item, i) => (
+                  <Animated.View key={item.id} entering={FadeInUp.delay(120 + i * 70).duration(350).springify().damping(16)}>
+                  <AnimatedPressable
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      if (item.route === "/community") {
+                        router.push("/community");
+                      } else {
+                        router.push(item.route);
+                      }
+                    }}
+                    style={styles.quickNavCard}
+                    scaleDown={0.97}
+                    haptic
+                  >
+                    <View style={styles.quickNavIconWrap}>
+                      <Feather name={item.icon} size={15} color={Colors.palette.indigo} />
+                    </View>
+                    <View style={styles.quickNavTextWrap}>
+                      <Text style={styles.quickNavTitle} numberOfLines={2}>
+                        {item.title}
+                      </Text>
+                      <Text style={styles.quickNavSub} numberOfLines={2}>
+                        {item.subtitle}
+                      </Text>
+                    </View>
+                    <Text style={styles.quickNavBtn}>{item.button}</Text>
+                  </AnimatedPressable>
+                  </Animated.View>
+                ))}
+              </View>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.categoriesContent}
+                style={styles.categoriesBar}
+                nestedScrollEnabled
+              >
+                {CATEGORIES.map((item) => {
+                  const active = item === selectedCategory;
+                  return (
+                    <CategoryPill
+                      key={item}
+                      label={item}
+                      active={active}
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        setSelectedCategory(item);
+                      }}
+                    />
+                  );
+                })}
+              </ScrollView>
+
               <View style={styles.socialHeader}>
                 <Text style={styles.socialHeaderTitle}>Community pulse</Text>
                 <Text style={styles.socialHeaderSub}>Quick wins from recent scenario practice.</Text>
@@ -688,7 +700,6 @@ export default function ScenariosScreen() {
               </Animated.View>
             );
           }}
-          showsVerticalScrollIndicator={false}
         />
       )}
 
@@ -1037,7 +1048,7 @@ function StatsCard({ stats }: { stats: UserStats }) {
       label: "Effectiveness",
       value: stats.averageEffectiveness ?? 0,
       delta: safeDelta("effectiveness"),
-      color: Colors.palette.lavender,
+      color: Colors.palette.indigoLight,
     },
   ];
 
@@ -1112,7 +1123,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   heroCard: {
-    marginHorizontal: 20,
     marginBottom: 14,
     borderRadius: 26,
     padding: 24,
@@ -1195,7 +1205,6 @@ const styles = StyleSheet.create({
     color: Colors.palette.textPrimary,
   },
   quickNavRow: {
-    paddingHorizontal: 20,
     gap: 10,
     marginBottom: 12,
   },
@@ -1300,7 +1309,6 @@ const styles = StyleSheet.create({
     overflow: "visible",
   },
   categoriesContent: {
-    paddingHorizontal: 20,
     paddingVertical: 4,
     gap: 8,
   },

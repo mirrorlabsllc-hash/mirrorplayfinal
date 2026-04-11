@@ -1,0 +1,13 @@
+
+> workspace@0.0.0 dev:api C:\Users\levij\Downloads\Mirror-Play
+> corepack pnpm --filter @workspace/api-server run dev
+
+
+> @workspace/api-server@0.0.0 dev C:\Users\levij\Downloads\Mirror-Play\artifacts\api-server
+> tsx ./src/index.ts
+
+Server listening on 0.0.0.0:8080
+C:\Users\levij\Downloads\Mirror-Play\artifacts\api-server:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @workspace/api-server@0.0.0 dev: `tsx ./src/index.ts`
+Exit status 4294967295
+ ELIFECYCLE  Command failed with exit code 4294967295.
