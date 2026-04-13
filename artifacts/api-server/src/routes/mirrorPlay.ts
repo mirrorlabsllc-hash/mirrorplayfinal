@@ -9,10 +9,20 @@ import {
   completeSession as agentCompleteSession,
   buildChatMeta,
   buildChatMetaPreview,
+  analyzeOnboardingTurn,
+  persistOnboardingData,
   getOpenAIClient,
   type ChatMetaPreview,
 } from "../agent/mirrorAgent";
-import { getSession, getScenarioBySlug, listSessions, buildLastMessagePreview, createSession, getScenarios } from "../agent/repo";
+import {
+  getSession,
+  getScenarioBySlug,
+  listSessions,
+  buildLastMessagePreview,
+  createSession,
+  getBuiltinScenarios,
+  createCustomScenario,
+} from "../agent/repo";
 import { requireSupabaseUser } from "../middlewares/requireSupabaseUser";
 import { type JsonArray, type JsonObject, type MirrorPlaySession } from "@workspace/db";
 import {
@@ -41,6 +51,21 @@ import { db, mirrorPlayProfiles } from "@workspace/db";
 import { eq } from "drizzle-orm";
 
 const router: IRouter = Router();
+const VALID_CHAT_MODELS = new Set(["gpt-5.3", "gpt-5.3-instant", "gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-3.5-turbo"]);
+const requestedChatModel =
+  process.env.OPENAI_MODEL ??
+  process.env.CHAT_MODEL ??
+  "gpt-5.3-instant";
+
+const CHAT_MODEL = VALID_CHAT_MODELS.has(requestedChatModel)
+  ? requestedChatModel
+  : "gpt-5.3-instant";
+
+if (!VALID_CHAT_MODELS.has(requestedChatModel)) {
+  console.warn(
+    `Invalid CHAT model "${requestedChatModel}" configured. Falling back to gpt-5.3-instant.`,
+  );
+}
 
 type MetaDisabledReason = "premium_required" | "free_meta_limit_reached" | null;
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -59,6 +84,7 @@ type ChatSsePayload = {
   metaDisabledReason?: MetaDisabledReason;
   metaPreview?: JsonObject;
 };
+type ChatSseMetaPayload = Omit<ChatSsePayload, "sessionId" | "response" | "updatedState" | "updatedTopics">;
 
 interface AuthenticatedRequest<
   TParams = Record<string, string>,
@@ -69,6 +95,8 @@ interface AuthenticatedRequest<
 }
 
 const isString = (value: unknown): value is string => typeof value === "string";
+const normalizeChatCompletionRole = (value: string): OpenAI.Chat.ChatCompletionRole =>
+  value === "assistant" || value === "system" || value === "user" ? value : "user";
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -123,6 +151,11 @@ const asJsonArray = (value: unknown): JsonArray => {
 const toMessagesHistory = (messages: ChatMessage[]): JsonArray =>
   messages.map((message: ChatMessage): JsonObject => ({ role: message.role, content: message.content }));
 
+const getLatestUserMessage = (messages: ChatMessage[]): string =>
+  [...messages]
+    .reverse()
+    .find((message) => message.role === "user")?.content ?? "";
+
 const isChatMessage = (value: unknown): value is ChatMessage => {
   if (!isRecord(value)) return false;
   return (value.role === "user" || value.role === "assistant") && isString(value.content);
@@ -132,6 +165,31 @@ const parseCompletedScenarioId = (raw: unknown): string | undefined => {
   if (isString(raw)) return raw;
   if (Array.isArray(raw) && raw.length > 0 && isString(raw[0])) return raw[0];
   return undefined;
+};
+
+type CustomScenarioBody = {
+  topic: string;
+  description?: string;
+  personaInstructions?: string;
+};
+
+const parseCustomScenarioBody = (
+  body: unknown,
+): CustomScenarioBody | null => {
+  if (!isRecord(body)) return null;
+  if (!isString(body.topic) || body.topic.trim().length === 0) return null;
+
+  return {
+    topic: body.topic.trim(),
+    description:
+      isString(body.description) && body.description.trim().length > 0
+        ? body.description.trim()
+        : undefined,
+    personaInstructions:
+      isString(body.personaInstructions) && body.personaInstructions.trim().length > 0
+        ? body.personaInstructions.trim()
+        : undefined,
+  };
 };
 
 const parseChatRequestBody = (body: unknown): { scenarioId: string; messages: ChatMessage[]; sessionId?: string; idempotencyKey?: string } | null => {
@@ -156,6 +214,37 @@ const parseFeedbackRequestBody = (
   const parsed = parseChatRequestBody(body);
   if (!parsed) return null;
   return { scenarioId: parsed.scenarioId, messages: parsed.messages };
+};
+
+const parseOnboardingAnalyzeBody = (
+  body: unknown,
+):
+  | {
+      demoScenario: string;
+      prompt: string;
+      userResponse: string;
+      previousState?: JsonObject;
+      previousTopics?: JsonArray;
+    }
+  | null => {
+  if (!isRecord(body)) return null;
+  if (!isString(body.demoScenario) || !isString(body.prompt) || !isString(body.userResponse)) return null;
+
+  return {
+    demoScenario: body.demoScenario,
+    prompt: body.prompt,
+    userResponse: body.userResponse,
+    previousState: isRecord(body.previousState) ? asJsonObject(body.previousState) : undefined,
+    previousTopics: Array.isArray(body.previousTopics) ? asJsonArray(body.previousTopics) : undefined,
+  };
+};
+
+const parsePersistOnboardingBody = (
+  body: unknown,
+): { onboardingData: JsonObject } | null => {
+  if (!isRecord(body)) return null;
+  if (!isRecord(body.onboardingData)) return null;
+  return { onboardingData: asJsonObject(body.onboardingData) };
 };
 
 const parseSessionCompleteBody = (
@@ -184,7 +273,12 @@ const buildChatMetaPreviewPayload = (preview: ChatMetaPreview): JsonObject => ({
   ...(preview.relationshipTrend === undefined ? {} : { relationshipTrend: preview.relationshipTrend }),
   ...(preview.trustHint === undefined ? {} : { trustHint: preview.trustHint }),
   ...(preview.stateTrend === undefined ? {} : { stateTrend: preview.stateTrend }),
-  ...(preview.topicSample === undefined ? {} : { topicSample: preview.topicSample }),
+  ...(preview.topicSample === undefined ? {} : { topicSample: asJsonArray(preview.topicSample) }),
+  ...(preview.behaviorAnalysis === undefined
+    ? {}
+    : {
+        behaviorAnalysis: asJsonObject(preview.behaviorAnalysis),
+      }),
 });
 
 const getUserId = (req: AuthenticatedRequest): string => req.userId;
@@ -253,11 +347,40 @@ router.get("/mirror-play/scenarios", requireSupabaseUser, async (req: Authentica
   res.json(result);
 });
 
+router.post(
+  "/mirror-play/custom-scenarios",
+  requireSupabaseUser,
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const userId: string = getUserId(req);
+    const parsed: CustomScenarioBody | null = parseCustomScenarioBody(req.body);
+
+    if (!parsed) {
+      res.status(400).json({ error: "invalid_request" });
+      return;
+    }
+
+    try {
+      const scenario = await createCustomScenario(userId, {
+        title: parsed.topic,
+        description: parsed.description,
+        persona: parsed.personaInstructions,
+        category: "Custom",
+        difficulty: "medium",
+      });
+
+      res.status(201).json(scenario);
+    } catch (error) {
+      console.error("Create custom scenario error:", error);
+      res.status(500).json({ error: "failed_to_create_custom_scenario" });
+    }
+  },
+);
+
 router.get(
   "/mirror-play/next-challenge",
   requireSupabaseUser,
   async (
-    req: AuthenticatedRequest<unknown, unknown, { completedScenarioId?: string | string[] }>,
+    req: AuthenticatedRequest<Record<string, string>, unknown, { completedScenarioId?: string | string[] }>,
     res: Response,
   ): Promise<void> => {
     const userId: string = getUserId(req);
@@ -317,12 +440,12 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: AuthenticatedR
   const metaAccess = checkMetaAccess(profile);
   const metaEnabled: boolean = metaAccess.metaEnabled;
   let lockedPreview: JsonObject | undefined;
-  const writeUnlockedMetaState = (meta: JsonObject): ChatSsePayload => ({
+  const writeUnlockedMetaState = (meta: JsonObject): ChatSseMetaPayload => ({
     metaEnabled: true,
     meta,
     metaDisabledReason: null,
   });
-  const writeLockedMetaState = (): ChatSsePayload => ({
+  const writeLockedMetaState = (): ChatSseMetaPayload => ({
     metaEnabled: false,
     metaDisabledReason: metaAccess.metaDisabledReason,
     ...(lockedPreview ? { metaPreview: lockedPreview } : {}),
@@ -342,6 +465,8 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: AuthenticatedR
   }
 
   try {
+    const latestUserMessage = getLatestUserMessage(messages);
+
     const prep = await prepareChatTurn({
       userId,
       scenarioId,
@@ -350,9 +475,44 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: AuthenticatedR
       idempotencyKey,
     });
 
+    const behaviorAnalysisPayload: JsonObject = prep.turnAnalysis
+      ? {
+          behaviorAnalysis: {
+            topPositive: asJsonArray(prep.turnAnalysis.topPositive),
+            topNegative: asJsonArray(prep.turnAnalysis.topNegative),
+            primaryIssue: asString(prep.turnAnalysis.primaryIssue) ? prep.turnAnalysis.primaryIssue : null,
+            secondaryIssues: asJsonArray(prep.turnAnalysis.secondaryIssues),
+            matchedSignals: asJsonArray(prep.turnAnalysis.matchedSignals),
+            primaryMatchedSignal: prep.turnAnalysis.primaryMatchedSignal
+              ? asJsonObject(prep.turnAnalysis.primaryMatchedSignal)
+              : null,
+            secondaryMatchedSignals: asJsonArray(prep.turnAnalysis.secondaryMatchedSignals),
+            matches: asJsonArray(prep.turnAnalysis.matches),
+            triggers: asJsonArray(prep.turnAnalysis.triggers),
+            explanation: prep.turnAnalysis.explanation,
+            primaryBehavior: prep.turnAnalysis.primaryBehavior ?? null,
+            secondaryBehaviors: asJsonArray(prep.turnAnalysis.secondaryBehaviors),
+            secondaryDrivers: asJsonArray(prep.turnAnalysis.secondaryDrivers),
+            coaching: asJsonArray(prep.turnAnalysis.coaching),
+            rewriteSuggestions: asJsonArray(prep.turnAnalysis.rewriteSuggestions),
+            coachingHooks: asJsonArray(prep.turnAnalysis.coachingHooks),
+            adaptiveReadinessSignals: prep.turnAnalysis.adaptiveReadinessSignals
+              ? asJsonObject(prep.turnAnalysis.adaptiveReadinessSignals)
+              : null,
+          },
+        } as JsonObject
+      : {};
+
     const prepLockedPreview = metaEnabled
       ? undefined
-      : buildChatMetaPreviewPayload(buildChatMetaPreview(prep.state, prep.topicStore));
+      : buildChatMetaPreviewPayload(
+          buildChatMetaPreview(
+            prep.state,
+            prep.topicStore,
+            prep.stateInsight,
+            prep.turnAnalysis,
+          ),
+        );
     lockedPreview = prepLockedPreview;
 
     res.setHeader("Content-Type", "text/event-stream");
@@ -371,6 +531,7 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: AuthenticatedR
           ? writeUnlockedMetaState(
               buildChatMeta(scenarioId, prep.turnNumber, prep.state, prep.topicStore, {
                 responseType: "error",
+                ...behaviorAnalysisPayload,
               }),
             )
           : writeLockedMetaState();
@@ -396,17 +557,24 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: AuthenticatedR
       return;
     }
 
-    const chatMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
-      { role: "system", content: prep.systemPrompt },
-      ...prep.historyForLLM.map((m: { role: string; content: string }) => ({
-        role: m.role as OpenAI.Chat.ChatCompletionRole,
-        content: m.content,
-      })),
-    ];
+  const chatMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+    { role: "system", content: prep.systemPrompt },
+    ...prep.historyForLLM.map((m: { role: string; content: string }): OpenAI.Chat.ChatCompletionMessageParam => {
+      const role = normalizeChatCompletionRole(m.role);
+      const content = m.content;
+      if (role === "assistant") {
+        return { role: "assistant", content };
+      }
+      if (role === "user") {
+        return { role: "user", content };
+      }
+      return { role: "system", content };
+    }),
+  ];
 
     const stream: AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk> =
       await openai.chat.completions.create({
-      model: "gpt-5.2-mini",
+      model: CHAT_MODEL,
       max_completion_tokens: 700,
       messages: chatMessages,
       stream: true,
@@ -424,15 +592,15 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: AuthenticatedR
       const chunkPayload =
         metaEnabled
           ? writeUnlockedMetaState(
-              buildChatMeta(
-                scenarioId,
-                prep.turnNumber,
-                prep.state,
-                prep.topicStore,
-                { responseType: "chunk" },
-              ),
-            )
-          : writeLockedMetaState();
+                buildChatMeta(
+                  scenarioId,
+                  prep.turnNumber,
+                  prep.state,
+                  prep.topicStore,
+                  { responseType: "chunk", ...behaviorAnalysisPayload },
+                ),
+              )
+            : writeLockedMetaState();
 
       writeSse(res, {
         sessionId: prep.session.id,
@@ -451,16 +619,17 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: AuthenticatedR
     const latencyMs = Date.now() - start;
 
     if (metaEnabled) {
-      const finalMeta = buildChatMeta(
-        scenarioId,
-        prep.turnNumber,
-        prep.state,
-        prep.topicStore,
-        { responseType: "turn-complete", latencyMs },
-      );
+        const finalMeta = buildChatMeta(
+          scenarioId,
+          prep.turnNumber,
+          prep.state,
+          prep.topicStore,
+          { responseType: "turn-complete", latencyMs, ...behaviorAnalysisPayload },
+        );
       const finalMetaWithSnapshot: JsonObject = {
         ...asJsonObject(prep.session.lastMeta),
         ...asJsonObject(finalMeta),
+        personality: prep.personality,
       };
 
       if (profile.subscriptionTier === "free") {
@@ -473,7 +642,7 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: AuthenticatedR
 
       const updatedHistory: JsonArray = [
         ...asJsonArray(prep.session.history),
-        { role: "user", content: messages[messages.length - 1]?.content ?? "" },
+        { role: "user", content: latestUserMessage },
         { role: "assistant", content: assistantResponse },
       ];
 
@@ -503,7 +672,7 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: AuthenticatedR
 
     const lockedHistory: JsonArray = [
       ...asJsonArray(prep.session.history),
-      { role: "user", content: messages[messages.length - 1]?.content ?? "" },
+      { role: "user", content: latestUserMessage },
       { role: "assistant", content: assistantResponse },
     ];
 
@@ -514,6 +683,10 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: AuthenticatedR
       updatedState: prep.state,
       updatedTopics: prep.topics,
       history: lockedHistory,
+      lastMeta: {
+        ...asJsonObject(prep.session.lastMeta),
+        personality: prep.personality,
+      },
       idempotencyKey,
     });
 
@@ -531,7 +704,7 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: AuthenticatedR
     res.write(
       `data: ${JSON.stringify({
         sessionId: sessionId ?? "",
-        response: "...",
+        response: "I hit a temporary error. Please try again.",
         updatedState: {},
         updatedTopics: [],
         ...(metaEnabled
@@ -549,6 +722,91 @@ router.post("/mirror-play/chat", requireSupabaseUser, async (req: AuthenticatedR
     res.end();
   }
 });
+
+router.post(
+  "/mirror-play/onboarding/analyze",
+  requireSupabaseUser,
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const parsedBody = parseOnboardingAnalyzeBody(req.body);
+    if (!parsedBody) {
+      res.status(400).json({ error: "invalid_request" });
+      return;
+    }
+
+    try {
+      const result = await analyzeOnboardingTurn(parsedBody);
+      res.json(result);
+    } catch (error) {
+      console.error("Onboarding analysis error:", error);
+      // Return a usable fallback response so the frontend can still show feedback
+      res.status(200).json({
+        response:
+          "You handled the scenario steadily, with a clear structure and mostly calm language. For higher scores, add explicit empathy lines at key pressure points.",
+        updatedState: parsedBody.previousState ?? {},
+        updatedTopics: parsedBody.previousTopics ?? [],
+        meta: {
+          responseType: "onboarding-analysis",
+          feedback: {
+            overall: 65,
+            breakdown: {
+              clarity: 65,
+              emotionalControl: 70,
+              assertiveness: 60,
+              empathy: 60,
+              effectiveness: 65,
+            },
+            feedback: [
+              { type: "positive", message: "You used clear, direct language in your response." },
+              {
+                type: "positive",
+                message:
+                  "You kept the conversation moving and didn't abandon the interaction.",
+              },
+              {
+                type: "improvement",
+                message:
+                  "Add one reflective line before responding to show emotional awareness.",
+              },
+              {
+                type: "improvement",
+                message:
+                  "Try using one specific example from the conversation to make your point stronger.",
+              },
+            ],
+            suggestions: [],
+            summary:
+              "You handled the scenario steadily. For higher scores, add explicit empathy lines at key pressure points.",
+            focusTip:
+              "Next time, focus on acknowledging the other person's perspective.",
+          },
+          fallback: true,
+        },
+      });
+    }
+  },
+);
+
+router.post(
+  "/mirror-play/onboarding/persist",
+  requireSupabaseUser,
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const parsedBody = parsePersistOnboardingBody(req.body);
+    if (!parsedBody) {
+      res.status(400).json({ error: "invalid_request" });
+      return;
+    }
+
+    const userId: string = getUserId(req);
+
+    try {
+      await persistOnboardingData(userId, parsedBody.onboardingData);
+      res.status(201).json({ ok: true });
+    } catch (error) {
+      console.error("Persist onboarding error:", error);
+      res.status(500).json({ error: "persist_failed" });
+    }
+  },
+);
 
 router.post("/mirror-play/feedback", requireSupabaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const userId: string = getUserId(req);
@@ -619,7 +877,7 @@ router.post("/mirror-play/sessions", requireSupabaseUser, async (req: Authentica
   let effectiveSessionId: string | undefined = session?.id;
 
   if (!effectiveSessionId) {
-    const scenario = await getScenarioBySlug(scenarioId);
+    const scenario = await getScenarioBySlug(scenarioId, userId);
     if (!scenario) {
       res.status(404).json({ error: "Scenario not found" });
       return;
@@ -634,7 +892,7 @@ router.post("/mirror-play/sessions", requireSupabaseUser, async (req: Authentica
   }
 
   await agentCompleteSession({
-    sessionId: effectiveSessionId,
+    sessionId: effectiveSessionId!,
     userId,
     emotionalState,
     topics,
@@ -652,7 +910,7 @@ router.post("/mirror-play/sessions", requireSupabaseUser, async (req: Authentica
   const allScenarios: {
     difficulty: string;
     slug: string;
-  }[] = await getScenarios();
+  }[] = await getBuiltinScenarios();
   const completedSessions: MirrorPlaySession[] = await listSessions(userId);
   const completedScenarioIds = [...new Set(
     completedSessions
@@ -706,8 +964,8 @@ router.get("/mirror-play/sessions", requireSupabaseUser, async (req: Authenticat
     scenario_name: string;
     status: string;
     last_meta: JsonObject | null;
-    created_at: string;
-    completed_at: string | null;
+    created_at: Date | string;
+    completed_at: Date | null | string;
     last_message_preview: string;
   }> = sessions.map((s: MirrorPlaySession) => ({
     id: s.id,
@@ -717,9 +975,16 @@ router.get("/mirror-play/sessions", requireSupabaseUser, async (req: Authenticat
     last_meta: s.lastMeta,
     created_at: s.createdAt,
     completed_at: s.completedAt,
-    last_message_preview: buildLastMessagePreview(asJsonArray(s.history)),
+    last_message_preview: buildLastMessagePreview(asJsonArray(s.history)) ?? "",
   }));
-  res.json(result);
+  res.json(
+    result.map((session) => ({
+      ...session,
+      created_at: session.created_at instanceof Date ? session.created_at.toISOString() : session.created_at,
+      completed_at:
+        session.completed_at instanceof Date ? session.completed_at.toISOString() : session.completed_at,
+    })),
+  );
 });
 
 router.get("/mirror-play/sessions/:id", requireSupabaseUser, async (req: AuthenticatedRequest<{ id: string }>, res: Response): Promise<void> => {
@@ -746,9 +1011,15 @@ router.get("/mirror-play/stats", requireSupabaseUser, async (req: AuthenticatedR
   let stats: ReturnType<typeof createDefaultStats> = createDefaultStats();
 
   for (const s of completed) {
-    const fb: JsonObject = asJsonObject(s.lastMeta).feedback;
-    const bd: JsonObject = asJsonObject(fb).breakdown;
-    const breakdownValues: JsonObject = asJsonObject(bd);
+    const fbValue: unknown = asJsonObject(s.lastMeta).feedback;
+    if (!isRecord(fbValue)) {
+      continue;
+    }
+    const bdValue: unknown = fbValue.breakdown;
+    if (!isRecord(bdValue)) {
+      continue;
+    }
+    const breakdownValues: JsonObject = asJsonObject(bdValue);
     const scoreBreakdown = {
       clarity: isNumber(breakdownValues.clarity) ? breakdownValues.clarity : undefined,
       emotionalControl: isNumber(breakdownValues.emotionalControl) ? breakdownValues.emotionalControl : undefined,
@@ -956,7 +1227,7 @@ router.post("/mirror-play/upgrade", requireSupabaseUser, async (req: Authenticat
 
   try {
     // POST receipt to RevenueCat to validate and associate with user
-    const rcResponse: Response = await fetch("https://api.revenuecat.com/v1/receipts", {
+    const rcResponse = await fetch("https://api.revenuecat.com/v1/receipts", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

@@ -1,1 +1,0 @@
-pnpm --filter @workspace/mirror-play dev:tunnel

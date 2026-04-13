@@ -1,13 +1,12 @@
 ﻿import React, { useEffect, useState } from "react";
 import {
-  Dimensions,
   Modal,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import AnimatedPressable from "@/components/AnimatedPressable";
 import Animated, {
   Easing,
   FadeIn,
@@ -31,14 +30,15 @@ interface Props {
   onDismiss: () => void;
 }
 
-const { width: SW } = Dimensions.get("window");
-
 export default function RewardOverlay({ visible, reward, onDismiss }: Props) {
   const [confetti, setConfetti] = useState(false);
   const xpFill = useSharedValue(0);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      setConfetti(false);
+      return;
+    }
     if (reward.leveledUp || reward.newAchievements.length > 0) {
       setConfetti(true);
     }
@@ -51,7 +51,7 @@ export default function RewardOverlay({ visible, reward, onDismiss }: Props) {
       600,
       withTiming(pct, { duration: 1000, easing: Easing.out(Easing.cubic) }),
     );
-  }, [visible]);
+  }, [reward, visible, xpFill]);
 
   const barStyle = useAnimatedStyle(() => ({
     width: `${xpFill.value * 100}%`,
@@ -60,7 +60,7 @@ export default function RewardOverlay({ visible, reward, onDismiss }: Props) {
   if (!visible) return null;
 
   return (
-    <Modal transparent animationType="fade" visible={visible}>
+    <Modal transparent animationType="fade" visible={visible} onRequestClose={onDismiss}>
       <View style={styles.backdrop}>
         <ConfettiOverlay trigger={confetti} />
 
@@ -175,16 +175,15 @@ export default function RewardOverlay({ visible, reward, onDismiss }: Props) {
           </ScrollView>
 
           {/* Dismiss */}
-          <AnimatedPressable
+          <Pressable
             onPress={onDismiss}
             style={styles.dismissBtn}
-            scaleDown={0.96}
             accessibilityHint="Dismiss reward panel"
             accessibilityLabel="Continue after reward"
           >
             <Text style={styles.dismissText}>Continue</Text>
             <Feather name="arrow-right" size={16} color="#FFF" />
-          </AnimatedPressable>
+          </Pressable>
         </Animated.View>
       </View>
     </Modal>

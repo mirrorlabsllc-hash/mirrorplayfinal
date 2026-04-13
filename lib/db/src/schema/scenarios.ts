@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   integer,
   pgTable,
   text,
@@ -21,6 +22,8 @@ export const scenarios = pgTable("scenarios", {
   scenarioPrompt: text("scenario_prompt").notNull(),
   personaPrompt: text("persona_prompt").notNull(),
   sortOrder: integer("sort_order").notNull(),
+  createdBy: uuid("created_by"),
+  isCustom: boolean("is_custom").default(false).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

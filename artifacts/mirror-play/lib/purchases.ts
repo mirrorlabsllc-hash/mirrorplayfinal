@@ -26,9 +26,9 @@ const ENTITLEMENT_ID = "pro";
 
 let initialized = false;
 
-export async function initPurchases(userId: string) {
-  if (initialized) return;
-  if (Platform.OS === "web") return;
+export async function initPurchases(userId: string): Promise<boolean> {
+  if (initialized) return true;
+  if (Platform.OS === "web") return false;
 
   const apiKey = Platform.OS === "ios" ? RC_IOS_KEY : RC_ANDROID_KEY;
 
@@ -38,12 +38,23 @@ export async function initPurchases(userId: string) {
       `Set EXPO_PUBLIC_RC_IOS_KEY / EXPO_PUBLIC_RC_ANDROID_KEY in your .env.\n` +
       `Purchases will be unavailable.`
     );
-    return;
+    return false;
   }
 
-  Purchases.setLogLevel(LOG_LEVEL.DEBUG);
-  await Purchases.configure({ apiKey, appUserID: userId });
-  initialized = true;
+  try {
+    Purchases.setLogLevel(LOG_LEVEL.DEBUG);
+    await Purchases.configure({ apiKey, appUserID: userId });
+    initialized = true;
+    return true;
+  } catch (e) {
+    console.error("Failed to initialize RevenueCat:", e);
+    initialized = false;
+    return false;
+  }
+}
+
+export function isPurchasesInitialized(): boolean {
+  return initialized;
 }
 
 export async function getOfferings(): Promise<PurchasesPackage[]> {

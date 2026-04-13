@@ -127,6 +127,7 @@ export type Database = {
         Row: {
           category: string
           created_at: string
+          created_by: string | null
           description: string
           difficulty: Database["public"]["Enums"]["scenario_difficulty"]
           id: string
@@ -136,11 +137,13 @@ export type Database = {
           persona_prompt: string
           scenario_prompt: string
           sort_order: number
+          is_custom: boolean
           updated_at: string
         }
         Insert: {
           category: string
           created_at?: string
+          created_by?: string | null
           description: string
           difficulty: Database["public"]["Enums"]["scenario_difficulty"]
           id: string
@@ -150,11 +153,13 @@ export type Database = {
           persona_prompt: string
           scenario_prompt: string
           sort_order: number
+          is_custom?: boolean
           updated_at?: string
         }
         Update: {
           category?: string
           created_at?: string
+          created_by?: string | null
           description?: string
           difficulty?: Database["public"]["Enums"]["scenario_difficulty"]
           id?: string
@@ -164,6 +169,7 @@ export type Database = {
           persona_prompt?: string
           scenario_prompt?: string
           sort_order?: number
+          is_custom?: boolean
           updated_at?: string
         }
         Relationships: []
@@ -310,4 +316,3 @@ export const Constants = {
     },
   },
 } as const
-

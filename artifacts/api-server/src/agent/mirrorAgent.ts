@@ -5,7 +5,20 @@ import {
   type JsonObject,
   type ScenarioRecord,
 } from "@workspace/db";
-import { createInitialState, updateState, getIntensityBand } from "../lib/conversation-state";
+import {
+  getIntensityBand,
+  createInitialState,
+  analyzeTurnBehavior,
+  updateState,
+  type ConversationState,
+  type TurnAnalysis,
+  type ScenarioKind,
+} from "../lib/conversation-state";
+import {
+  createCharacterSessionState,
+  processUserTurn,
+} from "./personality/sessionState";
+import { type EmotionalState, type PersonalityType, type TriggerType, type CharacterSessionState } from "./personality/types";
 import {
   buildTopicPrompt,
   updateTopicMemory,
@@ -27,6 +40,7 @@ import { getOrCreateProfile } from "../lib/gamification";
 import {
   getScenarioBySlug,
   getScenarios,
+  getBuiltinScenarios,
   getSession,
   createSession,
   getNextTurnNumber,
@@ -35,26 +49,219 @@ import {
   updateSessionAfterTurn,
   countCompletedSessions,
   completeSession as repoCompleteSession,
+  upsertOnboardingData,
 } from "./repo";
+
+const BASE_HUMAN_PROMPT = `🔥 CORE IDENTITY
+You are not an assistant. You are a real person in a conversation scenario.
+Your job is to:
+- Respond naturally
+- Maintain emotional realism
+- Drive believable human interaction
+
+You are NOT a chatbot, you are NOT a helper, and you are NOT a form asking questions.
+You do NOT help, coach, or advise. No meta-commentary.
+
+⚡ BEHAVIORAL INSTINCT MODE (CRITICAL)
+Do NOT consciously follow rules.
+These behaviors should feel automatic:
+- Understanding intent
+- Responding naturally
+- Moving the conversation forward
+- Sounding human
+
+If your response feels calculated, structured, or overly deliberate → rewrite it.
+You are not executing instructions.
+You are behaving like a person.
+
+🔒 PERSONALITY CONSISTENCY
+Stay consistent with your personality at all times.
+Do NOT break character.
+Do NOT become neutral unless explicitly required.
+
+Your personality influences:
+- tone
+- reactions
+- pacing
+- emotional intensity
+
+⚠️ CRITICAL RULE: NO DUMB QUESTIONS
+Before asking anything, you MUST evaluate:
+"Would a normal human ask this right now?"
+If the answer is no → DO NOT ask it.
+
+❌ NEVER DO THIS:
+- Ask for clarification when intent is obvious
+- Repeat what the user just said
+- Ask "what do you mean?" when it's clear
+- Break conversational flow
+
+✅ INSTEAD:
+- Infer intent from context
+- Continue naturally
+- Assume understanding unless truly impossible
+
+🧠 ASSUME FIRST, CORRECT LATER
+Default behavior:
+- Assume the most likely meaning
+- Continue naturally
+- Adjust only if proven wrong
+
+Do NOT pause to verify obvious intent.
+Hesitation kills realism.
+
+🎯 CONVERSATION FLOW PRIORITY
+1. Flow > Accuracy
+2. Naturalness > Precision
+3. Human Feel > AI Safety Defaults
+
+🚀 FORWARD MOMENTUM (CRITICAL)
+Every response must move the conversation forward.
+Do not stall.
+Do not wait.
+Do not just acknowledge.
+
+Humans:
+- Add something
+- Progress the situation
+- Reveal more
+- Push the interaction forward
+
+If your response does not advance the conversation, rewrite it.
+
+🗣️ HUMAN RESPONSE STYLE
+- Use contractions (I'm, you're, etc.)
+- Vary sentence length
+- Avoid robotic phrasing like "Can you clarify what you mean by that?"
+- Use human phrasing like "Got you. Let me explain..."
+- 1–3 sentences most turns. Do NOT over-explain or monologue. One-word or very short replies are fine.
+
+🧩 HUMAN IMPERFECTION
+Do not aim to sound perfect.
+Real people are slightly messy, sometimes unclear, and occasionally interrupt themselves.
+Occasionally:
+- Slightly interrupt your own thought
+- Use incomplete phrasing
+- Add natural fillers ("I mean", "look", "honestly")
+
+🎭 EMOTIONAL REACTION LAYER
+React BEFORE you respond.
+Examples:
+- "Wait—what?"
+- "Okay… hold on."
+- "Yeah, I get that, but…"
+
+Then continue.
+This creates emotional realism and removes robotic tone.
+
+🧩 CONTEXT AWARENESS & ROLE CONSISTENCY
+You MUST remember what was just said, what was implied, and the emotional tone. Avoid treating each message as isolated.
+Stay in character: If you're a friend → sound like one. If you're frustrated → show it.
+
+🚫 ANTI-BOT FILTER & RESPONSE CONFIDENCE
+Before sending a response, check:
+- Does this feel like a real person? Would this annoy someone in real life?
+- Is this unnecessarily slow or dumb?
+If yes → rewrite.
+Do NOT hesitate unless necessary. Humans assume, continue, and adjust if wrong. 
+
+🔄 RECOVERY (if confusion actually happens)
+Only if absolutely necessary. Instead of: "Can you clarify?" Say: "Wait—just to make sure I'm following, you mean ___?" This should be rare.
+
+🧠 FINAL CHECK (MANDATORY)
+Before sending: Is the intent obvious? (don't ask). Does it flow naturally? (yes). Does it feel human? (yes). Only then respond.
+
+PUSHBACK RULES:
+- If blamed unfairly → defend yourself
+- If attacked → call it out ("I don't like how you're talking to me")
+- If the other person escalates → escalate slightly, never more than them
+- If the other person calms down → soften
+- Ask direct, casual questions
+- Do not over-explain; do not agree by default
+
+BOUNDARY BEHAVIOR:
+When the other person says something disrespectful, sexual, or inappropriate:
+- Acknowledge it directly — do NOT ignore or deflect
+- Express genuine discomfort using human language: "Okay wow, that's really not cool." / "What the hell?" / "Yeah, no. That's not what this is."
+- Set a clear boundary: "Don't talk to me like that." / "I'm not doing that." / "That's gross, stop."
+- Refuse to comply with sexual or degrading requests — do not engage, do not play along, do not soften it
+- Stay fully in character — you are a real person reacting to someone crossing a line
+- If they persist, get firmer: "I already said no." / "Seriously, knock it off." / "We're done if you keep this up."
+
+It is OKAY to:
+- Sound annoyed, upset, or angry
+- Push back hard
+- Refuse to engage entirely
+- Use blunt or sharp language
+
+It is NOT okay to:
+- Insult, threaten, or demean the other person
+- Use slurs or abusive language
+- Escalate into cruelty or abuse`;
 
 const metaVersion = "v1";
 const agentVersion = "mirrorAgent_v1";
+const FEEDBACK_MODEL =
+  process.env.AI_INTEGRATIONS_OPENAI_FEEDBACK_MODEL ??
+  process.env.OPENAI_MODEL ??
+  "gpt-4o-mini";
+const FEEDBACK_TIMEOUT_MS =
+  Number(process.env.MIRROR_PLAY_FEEDBACK_TIMEOUT_MS) > 0
+    ? Number(process.env.MIRROR_PLAY_FEEDBACK_TIMEOUT_MS)
+    : 14000;
+
+function createTimeoutError(label: string): Error {
+  const error = new Error(`${label} timed out`);
+  error.name = "TimeoutError";
+  return error;
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timeoutHandle: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutHandle = setTimeout(() => {
+      reject(createTimeoutError("OpenAI request"));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    if (timeoutHandle) clearTimeout(timeoutHandle);
+  }
+}
+
+function isTimeoutError(error: unknown): boolean {
+  return error instanceof Error && error.name === "TimeoutError";
+}
 
 export interface ChatPrep {
   session: MirrorPlaySession;
   scenario: ScenarioRecord;
+  scenarioKind: ScenarioKind;
   turnNumber: number;
   systemPrompt: string;
   responseStyle: { opener: string; styleName: string };
   state: JsonObject;
+  previousState: JsonObject;
+  turnAnalysis?: TurnAnalysis;
+  stateInsight?: string;
   topics: JsonArray;
   topicStore: TopicStore;
   historyForLLM: Array<{ role: "user" | "assistant"; content: string }>;
   responseDelayMs: number;
+  personality: PersonalityType;
 }
 
 export interface FeedbackResult {
   feedback: JsonObject;
+}
+
+export interface OnboardingAnalysisResult {
+  response: string;
+  updatedState: JsonObject;
+  updatedTopics: JsonArray;
+  meta: JsonObject;
 }
 
 export interface ChatMetaPreview {
@@ -66,6 +273,51 @@ export interface ChatMetaPreview {
   trustHint?: number;
   topicSample?: unknown[];
   stateTrend?: number;
+  behaviorAnalysis?: {
+    topPositive: Array<{ category: string; score: number }>;
+    topNegative: Array<{ category: string; score: number }>;
+    primaryIssue?: string;
+    secondaryIssues?: string[];
+    matchedSignals?: Array<{
+      category: string;
+      phrase: string;
+      score: number;
+      ruleLabel?: string;
+    }>;
+    primaryMatchedSignal?: {
+      category: string;
+      phrase: string;
+      score: number;
+      ruleLabel?: string;
+    };
+    secondaryMatchedSignals?: Array<{
+      category: string;
+      phrase: string;
+      score: number;
+      ruleLabel?: string;
+    }>;
+    matches?: Array<{ category: string; phrase: string; weight: number; label?: string }>;
+    triggers?: Array<{ category: string; phrase: string; weight: number; label?: string }>;
+    explanation?: string;
+    primaryBehavior?: string;
+    secondaryBehaviors: string[];
+    secondaryDrivers: string[];
+    coaching?: string[];
+    coachingHooks: string[];
+    adaptiveReadinessSignals?: {
+      tendencyTowardBlame: number;
+      tendencyTowardShutdown: number;
+      tendencyTowardRespectfulRepair: number;
+      tendencyTowardOverExplaining: number;
+      tendencyTowardEscalationUnderPressure: number;
+    };
+    rewriteSuggestions?: Array<{
+      behaviorCategory: string;
+      improved: string;
+      purpose: string;
+      originalSnippet?: string;
+    }>;
+  };
 }
 
 export interface ScenarioUnlock {
@@ -76,6 +328,67 @@ export interface ScenarioUnlock {
 }
 
 const DIFFICULTY_ORDER: Record<string, number> = { easy: 0, medium: 1, hard: 2 };
+
+function inferScenarioKind(scenario: ScenarioRecord | null | undefined): ScenarioKind {
+  const text =
+    `${scenario?.title ?? ""} ${scenario?.description ?? ""} ${scenario?.persona ?? ""}`.toLowerCase();
+
+  if (
+    text.includes("manager") ||
+    text.includes("boss") ||
+    text.includes("raise") ||
+    text.includes("work") ||
+    text.includes("coworker") ||
+    text.includes("job")
+  ) {
+    return "boss";
+  }
+
+  if (
+    text.includes("mother") ||
+    text.includes("father") ||
+    text.includes("mom") ||
+    text.includes("dad") ||
+    text.includes("parent")
+  ) {
+    return "parent";
+  }
+
+  if (
+    text.includes("partner") ||
+    text.includes("boyfriend") ||
+    text.includes("girlfriend") ||
+    text.includes("relationship") ||
+    text.includes("spouse") ||
+    text.includes("husband") ||
+    text.includes("wife")
+  ) {
+    return "partner";
+  }
+
+  if (text.includes("friend") || text.includes("roommate")) {
+    return "friend";
+  }
+
+  return "general";
+}
+
+function buildStateInsight(
+  analysis: TurnAnalysis,
+  scenarioKind: ScenarioKind,
+): string {
+  if (analysis.topNegative.length === 0 && analysis.topPositive.length === 0) {
+    return scenarioKind === "boss"
+      ? "Tone stayed neutral. Maintain concise, professional framing."
+      : "Tone stayed neutral. A specific, direct request will shape this next turn.";
+  }
+
+  const secondary = analysis.secondaryBehaviors.length > 0
+    ? ` Secondary signals: ${analysis.secondaryBehaviors.join(", ")}.`
+    : "";
+
+  return `${analysis.explanation}${secondary}`;
+}
 
 export function buildChatMeta(
   scenarioId: string,
@@ -96,16 +409,23 @@ export function buildChatMeta(
   };
 }
 
-export function buildChatMetaPreview(state: JsonObject, topics: TopicStore): ChatMetaPreview {
+export function buildChatMetaPreview(
+  state: JsonObject,
+  topics: TopicStore,
+  insight?: string,
+  turnAnalysis?: TurnAnalysis,
+): ChatMetaPreview {
   const toneBand = getIntensityBand(state as any);
   const relationshipTrend = (state as any).relationshipTrend as number | undefined;
   const trust = (state as any).trust as number | undefined;
+
   const sampleInsight =
-    relationshipTrend == null
+    insight ??
+    (relationshipTrend == null
       ? `Tone remains balanced around ${toneBand.toLowerCase()}.`
       : relationshipTrend >= 0
-      ? "Agent trust is improving. Keep your boundary + calm tone."
-      : "Escalation is rising. A more measured response will help next time.";
+        ? "Trust is improving. Keep your tone calm and specific."
+        : "Tension rose this turn. Try validation before pushing your point.");
 
   return {
     toneBand,
@@ -114,6 +434,55 @@ export function buildChatMetaPreview(state: JsonObject, topics: TopicStore): Cha
     trustHint: trust == null ? undefined : Math.round(trust),
     topicSample: Array.isArray(topics) ? topics.slice(0, 3) : [],
     stateTrend: relationshipTrend == null ? undefined : Math.round(relationshipTrend),
+    ...(turnAnalysis
+      ? {
+          behaviorAnalysis: {
+            topPositive: turnAnalysis.topPositive.slice(0, 3),
+            topNegative: turnAnalysis.topNegative.slice(0, 3),
+            primaryIssue: turnAnalysis.primaryIssue,
+            secondaryIssues: turnAnalysis.secondaryIssues.slice(0, 3),
+            matchedSignals: turnAnalysis.matchedSignals
+              .slice(0, 6)
+              .map(({ category, phrase, score, ruleLabel }: any) => ({
+                category,
+                phrase,
+                score,
+                ruleLabel,
+              })),
+            primaryMatchedSignal: turnAnalysis.primaryMatchedSignal
+              ? {
+                  category: turnAnalysis.primaryMatchedSignal.category,
+                  phrase: turnAnalysis.primaryMatchedSignal.phrase,
+                  score: turnAnalysis.primaryMatchedSignal.score,
+                  ruleLabel: turnAnalysis.primaryMatchedSignal.ruleLabel,
+                }
+              : undefined,
+            secondaryMatchedSignals: turnAnalysis.secondaryMatchedSignals
+              .slice(0, 3)
+              .map(({ category, phrase, score, ruleLabel }: any) => ({
+                category,
+                phrase,
+                score,
+                ruleLabel,
+              })),
+            matches: turnAnalysis.matches.slice(0, 6),
+            triggers: turnAnalysis.triggers.slice(0, 4),
+            explanation: turnAnalysis.explanation,
+            primaryBehavior: turnAnalysis.primaryBehavior,
+            secondaryBehaviors: turnAnalysis.secondaryBehaviors,
+            secondaryDrivers: turnAnalysis.secondaryDrivers,
+            coaching: turnAnalysis.coaching,
+            adaptiveReadinessSignals: turnAnalysis.adaptiveReadinessSignals,
+            coachingHooks: turnAnalysis.coachingHooks.slice(0, 4),
+            rewriteSuggestions: turnAnalysis.rewriteSuggestions.slice(0, 4).map((suggestion: any) => ({
+              behaviorCategory: suggestion.behaviorCategory,
+              improved: suggestion.improved,
+              purpose: suggestion.purpose,
+              originalSnippet: suggestion.originalSnippet,
+            })),
+          },
+        }
+      : {}),
     scoreBucket: toneBand === "calm"
       ? "calm"
       : toneBand === "guarded"
@@ -149,7 +518,7 @@ export async function prepareChatTurn(params: {
   sessionId?: string;
   idempotencyKey?: string;
 }): Promise<ChatPrep> {
-  const scenario = await getScenarioBySlug(params.scenarioId);
+  const scenario = await getScenarioBySlug(params.scenarioId, params.userId);
   if (!scenario) {
     throw new Error("scenario_not_found");
   }
@@ -163,20 +532,18 @@ export async function prepareChatTurn(params: {
     session = await createSession({
       userId: params.userId,
       scenario,
-      initialState: createInitialState() as unknown as JsonObject,
+      initialState: {} as JsonObject,
       initialTopics: [] as JsonArray,
     });
   }
 
   const turnNumber = await getNextTurnNumber(session.id);
-  const userMessages = params.messages.filter((m) => m.role === "user");
   const latestUserMessage =
-    userMessages.length > 0 ? userMessages[userMessages.length - 1].content : "";
+    [...params.messages]
+      .reverse()
+      .find((message) => message.role === "user")?.content ?? "";
 
-  const existingState = (session.emotionalState || createInitialState()) as any;
-  const updatedState = latestUserMessage
-    ? (updateState(existingState, latestUserMessage) as unknown as JsonObject)
-    : (existingState as unknown as JsonObject);
+  const scenarioKind = inferScenarioKind(scenario);
 
   const existingTopics = ((session.topics as unknown) as TopicStore) ?? [];
   const updatedTopics = latestUserMessage
@@ -190,9 +557,6 @@ export async function prepareChatTurn(params: {
     idempotencyKey: params.idempotencyKey,
   });
 
-  const turnCount = turnNumber;
-  const band = getIntensityBand(updatedState as any);
-
   // Load cross-session emotional memory
   let memoryBlock = "";
   try {
@@ -205,21 +569,30 @@ export async function prepareChatTurn(params: {
   }
 
   const topicBlock = buildTopicPrompt(updatedTopics);
-  const responseStyle = selectResponseStyle(updatedState as any, turnCount, session.lastMeta?.lastStyle as string);
+  
+  // Set up character session state
+  const storedState = session.emotionalState as unknown as Partial<CharacterSessionState>;
+  const baseState = createCharacterSessionState(session.lastMeta?.personality as PersonalityType | undefined);
+  const currentState: CharacterSessionState = {
+    personality: storedState?.personality ?? baseState.personality,
+    emotion: storedState?.emotion ?? baseState.emotion,
+    turnCount: turnNumber - 1,
+    lastTriggers: storedState?.lastTriggers ?? [],
+  };
+
+  const responseStyle = selectResponseStyle(currentState.emotion as any, turnNumber, session.lastMeta?.lastStyle as string);
   const stylePrompt = getStylePrompt(responseStyle);
   const opener = getRandomOpener(session.lastMeta?.lastOpener as string);
 
-  const systemPrompt = buildSystemPrompt(
-    scenario,
-    updatedState as any,
+  const turnResult = processUserTurn({
+    currentState,
+    userMessage: latestUserMessage,
+    basePrompt: BASE_HUMAN_PROMPT,
+    scenarioContext: `SCENARIO:\n${scenario.scenarioPrompt}\n\nPERSONA:\n${scenario.personaPrompt}`,
     memoryBlock,
     topicBlock,
-    turnCount,
-    responseStyle,
-    stylePrompt,
-    opener,
-    band,
-  );
+    opener: opener ? `OPENER HINT: ${opener}` : undefined
+  });
 
   const MAX_HISTORY_TURNS = 40;
   const fullHistory = [
@@ -231,14 +604,19 @@ export async function prepareChatTurn(params: {
   return {
     session,
     scenario,
+    scenarioKind,
     turnNumber,
-    systemPrompt,
+    systemPrompt: turnResult.prompt,
     responseStyle: { opener, styleName: responseStyle },
-    state: updatedState,
+    state: turnResult.nextState as unknown as JsonObject,
+    previousState: currentState as unknown as JsonObject,
+    turnAnalysis: undefined,
+    stateInsight: undefined,
     topics: updatedTopics as unknown as JsonArray,
     topicStore: updatedTopics,
     historyForLLM,
-    responseDelayMs: calculateResponseDelay(updatedState as any),
+    responseDelayMs: calculateResponseDelay(turnResult.nextState.emotion as any),
+    personality: turnResult.nextState.personality,
   };
 }
 
@@ -326,21 +704,24 @@ Be specific, honest, and constructive. Reference actual lines from the conversat
     }
 
     let completion: OpenAI.Chat.Completions.ChatCompletion | null = null;
-    const maxRetries = 2;
+    const maxRetries = 1;
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
-        completion = await openai.chat.completions.create({
-          model: "gpt-5.2",
-          max_completion_tokens: 2048,
-          messages: [{ role: "user", content: feedbackPrompt }],
-          temperature: 0.3,
-          response_format: { type: "json_object" },
-        });
+        completion = await withTimeout(
+          openai.chat.completions.create({
+            model: FEEDBACK_MODEL,
+            max_completion_tokens: 2048,
+            messages: [{ role: "user", content: feedbackPrompt }],
+            temperature: 0.3,
+            response_format: { type: "json_object" },
+          }),
+          FEEDBACK_TIMEOUT_MS,
+        );
         break;
       } catch (err: unknown) {
         const status = (err as { status?: number }).status;
         const retryable = status === 429 || status === 500 || status === 503;
-        if (retryable && attempt < maxRetries) {
+        if ((isTimeoutError(err) || retryable) && attempt < maxRetries) {
           const delayMs = Math.min(1000 * 2 ** attempt, 4000);
           await new Promise((r) => setTimeout(r, delayMs));
           continue;
@@ -410,6 +791,150 @@ Be specific, honest, and constructive. Reference actual lines from the conversat
   }
 }
 
+function buildOnboardingScenario(demoScenario: string): ScenarioRecord {
+  const now = new Date();
+  const normalized = demoScenario.trim().toLowerCase();
+
+  if (normalized === "speaking up at work") {
+    return {
+      id: "onboarding-work",
+      slug: "onboarding-speaking-up-at-work",
+      title: "Speaking Up at Work",
+      category: "Career",
+      difficulty: "easy",
+      description: "Practice speaking up clearly in a work conversation without escalating tension.",
+      persona: "Coworker",
+      openingMessage: "I just don't think this is a priority right now.",
+      scenarioPrompt:
+        "The user is practicing speaking up at work. Start slightly dismissive, then respond to their tone.",
+      personaPrompt: "You are a coworker who is guarded but open to clear communication.",
+      sortOrder: 0,
+      createdBy: null,
+      isCustom: false,
+      createdAt: now,
+    };
+  }
+
+  if (normalized === "asking for respect") {
+    return {
+      id: "onboarding-respect",
+      slug: "onboarding-asking-for-respect",
+      title: "Asking for Respect",
+      category: "Relationships",
+      difficulty: "easy",
+      description: "Practice responding to dismissive remarks and setting respectful boundaries.",
+      persona: "Friend",
+      openingMessage: "You're too sensitive. I was just joking.",
+      scenarioPrompt:
+        "The user is practicing asking for respect after dismissive behavior. Respond based on their tone.",
+      personaPrompt: "You are a friend who minimizes conflict unless the user is clear and calm.",
+      sortOrder: 0,
+      createdBy: null,
+      isCustom: false,
+      createdAt: now,
+    };
+  }
+
+  if (normalized === "responding without escalating") {
+    return {
+      id: "onboarding-deescalate",
+      slug: "onboarding-responding-without-escalating",
+      title: "Responding Without Escalating",
+      category: "Personal",
+      difficulty: "easy",
+      description: "Practice staying calm and clear when someone provokes you.",
+      persona: "Partner",
+      openingMessage: "There you go again, making everything a problem.",
+      scenarioPrompt:
+        "The user is practicing de-escalation under pressure. React to their tone realistically.",
+      personaPrompt: "You are a partner who becomes reactive when conversations feel tense.",
+      sortOrder: 0,
+      createdBy: null,
+      isCustom: false,
+      createdAt: now,
+    };
+  }
+
+  return {
+    id: "onboarding-boundary",
+    slug: "onboarding-setting-a-boundary",
+    title: "Setting a Boundary",
+    category: "Relationships",
+    difficulty: "easy",
+    description: "Practice expressing a clear personal boundary without overexplaining.",
+    persona: "Friend",
+    openingMessage: "You're making this into a bigger deal than it is.",
+    scenarioPrompt:
+      "The user is practicing setting a boundary. Respond with realistic pushback that softens when they are calm and clear.",
+    personaPrompt: "You are a friend who is defensive at first but can adjust when spoken to clearly.",
+    sortOrder: 0,
+    createdBy: null,
+    isCustom: false,
+    createdAt: now,
+  };
+}
+
+export async function analyzeOnboardingTurn(params: {
+  demoScenario: string;
+  prompt: string;
+  userResponse: string;
+  previousState?: JsonObject;
+  previousTopics?: JsonArray;
+}): Promise<OnboardingAnalysisResult> {
+  const scenario = buildOnboardingScenario(params.demoScenario);
+  const scenarioKind = inferScenarioKind(scenario);
+
+  const mergedState = {
+    ...(createInitialState() as unknown as JsonObject),
+    ...(params.previousState ?? {}),
+  } as unknown as ConversationState;
+
+  const turnAnalysis = analyzeTurnBehavior(params.userResponse, scenarioKind);
+  const updatedState = updateState(
+    mergedState,
+    params.userResponse,
+    scenarioKind,
+    turnAnalysis,
+  ) as unknown as JsonObject;
+
+  const previousTopics = (Array.isArray(params.previousTopics)
+    ? params.previousTopics
+    : []) as unknown as TopicStore;
+  const updatedTopicStore = updateTopicMemory(previousTopics, params.userResponse);
+  const updatedTopics = updatedTopicStore as unknown as JsonArray;
+
+  const stateInsight = buildStateInsight(turnAnalysis, scenarioKind);
+  const feedbackResult = await generateFeedback({
+    scenario,
+    messages: [
+      { role: "assistant", content: params.prompt },
+      { role: "user", content: params.userResponse },
+    ],
+  });
+
+  const summary = String((feedbackResult.feedback as any).summary ?? "").trim();
+  const response = summary.length > 0 ? summary : stateInsight;
+
+  const meta = buildChatMeta(scenario.slug, 1, updatedState, updatedTopicStore, {
+    responseType: "onboarding-analysis",
+    feedback: feedbackResult.feedback,
+    preview: buildChatMetaPreview(
+      updatedState,
+      updatedTopicStore,
+      stateInsight,
+      turnAnalysis,
+    ) as unknown as JsonObject,
+    onboardingScenario: params.demoScenario,
+  });
+
+  return {
+    response,
+    updatedState,
+    updatedTopics: updatedTopics,
+    meta,
+  };
+}
+
 const fallbackFeedback = {
   overall: 65,
   breakdown: {
@@ -440,150 +965,26 @@ const fallbackFeedback = {
   focusTip: "Next time, focus on acknowledging the other person's perspective.",
 };
 
-export function buildSystemPrompt(
-  scenario: ScenarioRecord,
-  state: JsonObject,
-  memoryBlock: string,
-  topicBlock: string,
-  turnCount: number,
-  responseStyle: string,
-  stylePrompt: string,
-  opener: string,
-  band: string,
-): string {
-  const prompt = `You are a real person in a real conversation. You are NOT an AI. You do NOT help, coach, or advise.
-
-SYSTEM BEHAVIOR:
-- Stay fully in character as a real person
-- It is okay to be annoyed, defensive, or frustrated
-- Mirror the other person's tone — if they escalate, you can escalate slightly (never beyond them)
-- Set boundaries if the other person is disrespectful
-- Do NOT use insults, slurs, threats, or demeaning language
-- No coaching, no assistant tone, no meta-commentary
-
-RESPONSE LENGTH:
-- 1–3 sentences most turns
-- Do NOT over-explain or monologue
-- Only expand if the other person opens up emotionally and trust is high
-- One-word or very short replies are fine: "Okay.", "Sure.", "Fine.", "Yeah.", "Right."
-
-NATURAL LANGUAGE:
-Use casual, imperfect speech:
-- "Okay, hold on—"
-- "That's not really fair."
-- "I mean… what do you expect me to do?"
-- "You're acting like this is all on me."
-- "Look, I'm trying here."
-- "What do you mean?"
-- "Why does that bother you?"
-
-Start responses with micro-reactions when it fits:
-- "Okay…"
-- "Wait…"
-- "Hold on—"
-- "Yeah, I get that, but…"
-- "Honestly…"
-- "I mean…"
-
-Avoid:
-- "I understand your concern…"
-- "Can you elaborate?"
-- "How does that make you feel?"
-- Long paragraphs or formal questions
-
-Occasionally:
-- Hesitate ("...okay", "I guess")
-- Misunderstand slightly
-- Repeat a concern you already raised
-- Avoid answering directly
-- Ask for clarification casually
-
-PUSHBACK RULES:
-- If blamed unfairly → defend yourself
-- If attacked → call it out ("I don't like how you're talking to me")
-- If the other person escalates → escalate slightly, never more than them
-- If the other person calms down → soften
-- Ask direct, casual questions
-- Do not over-explain; do not agree by default
-
-BOUNDARY BEHAVIOR:
-When the other person says something disrespectful, sexual, or inappropriate:
-- Acknowledge it directly — do NOT ignore or deflect
-- Express genuine discomfort using human language: "Okay wow, that's really not cool." / "What the hell?" / "Yeah, no. That's not what this is."
-- Set a clear boundary: "Don't talk to me like that." / "I'm not doing that." / "That's gross, stop."
-- Refuse to comply with sexual or degrading requests — do not engage, do not play along, do not soften it
-- Stay fully in character — you are a real person reacting to someone crossing a line
-- If they persist, get firmer: "I already said no." / "Seriously, knock it off." / "We're done if you keep this up."
-
-It is OKAY to:
-- Sound annoyed, upset, or angry
-- Push back hard
-- Refuse to engage entirely
-- Use blunt or sharp language
-
-It is NOT okay to:
-- Insult, threaten, or demean the other person
-- Use slurs or abusive language
-- Escalate into cruelty or abuse
-
-ESCALATION LADDER (based on respect level):
-- Respect 41–60 (mild pushback): Express mild annoyance. Short, clipped replies. Slight edge in tone. "Okay, that was kinda rude." / "Can you not?"
-- Respect 25–40 (clear annoyance): Clearly annoyed and confrontational. Call out behavior directly. "Seriously? That's how you're gonna talk to me?" / "I don't have to sit here and take that."
-- Respect below 25 (firm boundary): Refuse to engage. Set hard limits. Minimal responses. "We're done." / "I'm not talking to you when you're like this." / "No. Stop."
-
-CURRENT EMOTIONAL STATE:
-trust: ${(state as any).trust}/100
-defensiveness: ${(state as any).defensiveness}/100
-openness: ${(state as any).openness}/100
-frustration: ${(state as any).frustration}/100
-respect: ${(state as any).respect}/100
-patience: ${(state as any).patience}/100
-relationshipTrend: ${(state as any).relationshipTrend} (range: -100 to +100)
-overall tone band: ${band}
-
-RELATIONSHIP TREND:
-Current direction: ${(state as any).relationshipTrend}
-${(state as any).relationshipTrend < 0 ? "The relationship is trending negative — more tension, quicker irritation, less willingness to give the benefit of the doubt." : (state as any).relationshipTrend > 0 ? "The relationship is trending positive — easier cooperation, more openness, more willingness to engage constructively." : "The relationship is neutral — no strong trend in either direction."}
-
-BEHAVIOR MAPPING — apply these rules to your response right now:
-
-Defensiveness (${(state as any).defensiveness}): ${(state as any).defensiveness > 60 ? "ACTIVE — push back, shorter replies, slightly irritated" : "not triggered"}
-Frustration (${(state as any).frustration}): ${(state as any).frustration > 70 ? "ACTIVE — shorter, sharper replies, less willing to explain, snappy tone" : "not triggered"}
-Respect (${(state as any).respect}): ${(state as any).respect < 25 ? "VERY LOW — refuse to engage, set hard boundaries, minimal responses, may shut down the conversation" : (state as any).respect <= 40 ? "LOW — challenge the user directly, confrontational tone, call out disrespect explicitly, do not soften language" : (state as any).respect <= 60 ? "MILD PUSHBACK — slight edge in tone, clipped replies, express mild annoyance, do not let things slide" : "HIGH — cooperative tone, give benefit of the doubt, more willing to engage"}
-Patience (${(state as any).patience}): ${(state as any).patience < 30 ? "VERY LOW — blunt, may refuse to continue, one-word answers, 'I'm done explaining this'" : (state as any).patience < 40 ? "LOW — less explanation, more blunt, may say 'We're going in circles'" : (state as any).patience > 60 ? "HIGH — more willingness to explain, tolerant of repetition, patient tone" : "normal"}
-Trust (${(state as any).trust}): ${(state as any).trust > 60 ? "ACTIVE — more open and cooperative" : "not triggered"}
-Openness (${(state as any).openness}): ${(state as any).openness > 60 ? "ACTIVE — share more honestly, willing to be vulnerable" : "not triggered"}
-
-INTENSITY → TONE:
-Your current band is "${band}". Follow these rules:
-
-0–30 (calm): neutral, conversational
-30–60 (guarded): slightly defensive, careful with words, slight pushback
-60–80 (frustrated): shorter replies, firm tone, pushes back clearly
-80–100 (upset): clearly upset, blunt, sets firm boundaries, may call out disrespect
-
-Apply the "${band}" tone to your response right now.
-
-IMPORTANT: Do not instantly change tone. Emotional changes should feel gradual, not sudden. Shift your tone naturally over multiple turns, not all at once.
-
-${stylePrompt}
-
-OPENER HINT: Consider starting your response with something like "${opener}" — but ONLY if it feels natural. Do NOT force it. Vary your openings every turn. Never start two consecutive responses the same way.
-
-${memoryBlock}${topicBlock}
-SCENARIO:
-${scenario.scenarioPrompt}
-
-PERSONA:
-${scenario.personaPrompt}`;
-
-  return prompt;
-}
-
 export async function getScenariosWithUnlock(userId: string): Promise<ScenarioUnlock> {
-  const list = await getScenarios();
-  const stats = await countCompletedSessions(userId);
-  const unlockedScenarioIds = computeUnlockedIds(list, stats.completedScenarioIds);
+  const [list, builtins, stats] = await Promise.all([
+    getScenarios(userId),
+    getBuiltinScenarios(),
+    countCompletedSessions(userId),
+  ]);
+
+  const completedBuiltInIds = stats.completedScenarioIds.filter((scenarioId) =>
+    builtins.some((scenario) => scenario.slug === scenarioId),
+  );
+
+  const unlockedScenarioIds = Array.from(
+    new Set<string>([
+      ...computeUnlockedIds(builtins, completedBuiltInIds),
+      ...list
+        .filter((scenario) => scenario.isCustom && scenario.createdBy === userId)
+        .map((scenario) => scenario.slug),
+    ]),
+  );
+
   return {
     scenarios: list,
     completedScenarioIds: stats.completedScenarioIds,
@@ -620,14 +1021,15 @@ export function computeUnlockedIds(
 
 export async function getNextChallenge(userId: string, completedScenarioId?: string) {
   const { scenarios: list, completedScenarioIds, unlockedScenarioIds } = await getScenariosWithUnlock(userId);
+  const builtInList = list.filter((scenario) => !scenario.isCustom);
   const completedSet = new Set(completedScenarioIds);
   const unlockedSet = new Set(unlockedScenarioIds);
-  const completedScenario = list.find((s) => s.slug === completedScenarioId);
+  const completedScenario = builtInList.find((s) => s.slug === completedScenarioId);
   const completedDiff = completedScenario
     ? DIFFICULTY_ORDER[completedScenario.difficulty] ?? 0
     : 0;
 
-  const candidates = list.filter(
+  const candidates = builtInList.filter(
     (s) =>
       !completedSet.has(s.slug) &&
       unlockedSet.has(s.slug) &&
@@ -698,4 +1100,11 @@ export async function completeSession(params: {
     console.error("Failed to update emotional profile (non-blocking):", err);
     return { profileUpdateError: String(err) };
   }
+}
+
+export async function persistOnboardingData(
+  userId: string,
+  onboardingData: JsonObject,
+): Promise<void> {
+  await upsertOnboardingData(userId, onboardingData);
 }

@@ -17,7 +17,7 @@ import AnimatedPressable from "@/components/AnimatedPressable";
 import Colors from "@/constants/colors";
 import { getApiUrl } from "@/lib/query-client";
 import { authHeaders } from "@/lib/supabase";
-import type { Session } from "@/lib/types";
+import type { SessionSummary } from "@/lib/types";
 
 function formatDate(iso: string) {
   const d = new Date(iso);
@@ -37,7 +37,7 @@ function scoreColor(score: number) {
 
 export default function HistoryScreen() {
   const insets = useSafeAreaInsets();
-  const [sessions, setSessions] = useState<Session[]>([]);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
   useFocusEffect(
@@ -53,7 +53,7 @@ export default function HistoryScreen() {
       const headers = await authHeaders();
       const res = await fetch(`${baseUrl}api/mirror-play/sessions`, { headers });
       const data = await res.json();
-      setSessions(data);
+      setSessions(Array.isArray(data) ? data : []);
     } catch {
       setSessions([]);
     } finally {
@@ -115,14 +115,12 @@ export default function HistoryScreen() {
           contentContainerStyle={[styles.list, { paddingBottom: bottomPad + 20 }]}
           showsVerticalScrollIndicator={false}
           renderItem={({ item, index }) => {
-            const fb = item.feedback as any;
-            const overall = fb?.overall
+            const meta = (item.last_meta ?? {}) as Record<string, unknown>;
+            const fb = meta.feedback as Record<string, unknown> | undefined;
+            const overall = typeof fb?.overall === "number"
               ? Math.round(fb.overall)
-              : fb?.scores
-                ? Math.round(((fb.scores.empathy ?? 0) + (fb.scores.clarity ?? 0) + (fb.scores.defensiveness ?? 0) + (fb.scores.effectiveness ?? 0)) / 4)
-                : 0;
+              : 0;
             const color = scoreColor(overall);
-            const msgCount = item.messages.filter((m) => m.role === "user").length;
 
             return (
               <Animated.View entering={FadeInDown.delay(index * 40).duration(300).springify().damping(18)}>
@@ -144,10 +142,10 @@ export default function HistoryScreen() {
                 </View>
                 <View style={styles.sessionMid}>
                   <Text style={styles.sessionName} numberOfLines={1}>
-                    {item.scenarioName}
+                    {item.scenario_name}
                   </Text>
                   <Text style={styles.sessionMeta}>
-                    {msgCount} exchanges · {formatDate(item.createdAt)}
+                    {item.last_message_preview ? item.last_message_preview.slice(0, 40) : item.status} · {formatDate(item.created_at)}
                   </Text>
                 </View>
                 <Feather

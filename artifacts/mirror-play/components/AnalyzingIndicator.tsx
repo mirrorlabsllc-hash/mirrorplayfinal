@@ -1,38 +1,48 @@
 import React from "react";
-import { StyleSheet, View, Text } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import { StyleSheet, Text, View } from "react-native";
+import Animated, {
+  FadeIn,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
+
 import Colors from "@/constants/colors";
 
 function BounceDot({ delay }: { delay: number }) {
-  const translateY = Animated.useSharedValue(0);
-  const opacity = Animated.useSharedValue(0.4);
+  const translateY = useSharedValue(0);
+  const opacity = useSharedValue(0.4);
 
   React.useEffect(() => {
-    translateY.value = Animated.withDelay(
+    translateY.value = withDelay(
       delay,
-      Animated.withRepeat(
-        Animated.withSequence(
-          Animated.withTiming(-5, { duration: 300 }),
-          Animated.withTiming(0, { duration: 300 })
+      withRepeat(
+        withSequence(
+          withTiming(-5, { duration: 300 }),
+          withTiming(0, { duration: 300 }),
         ),
         -1,
-        false
-      )
+        false,
+      ),
     );
-    opacity.value = Animated.withDelay(
-      delay,
-      Animated.withRepeat(
-        Animated.withSequence(
-          Animated.withTiming(1, { duration: 300 }),
-          Animated.withTiming(0.4, { duration: 300 })
-        ),
-        -1,
-        false
-      )
-    );
-  }, []);
 
-  const style = Animated.useAnimatedStyle(() => ({
+    opacity.value = withDelay(
+      delay,
+      withRepeat(
+        withSequence(
+          withTiming(1, { duration: 300 }),
+          withTiming(0.4, { duration: 300 }),
+        ),
+        -1,
+        false,
+      ),
+    );
+  }, [delay, opacity, translateY]);
+
+  const style = useAnimatedStyle(() => ({
     transform: [{ translateY: translateY.value }],
     opacity: opacity.value,
   }));
@@ -49,7 +59,7 @@ export default function AnalyzingIndicator() {
         <BounceDot delay={300} />
       </View>
       <Text style={styles.title}>Analyzing your conversation</Text>
-      <Text style={styles.subtitle}>Generating personalized feedback…</Text>
+      <Text style={styles.subtitle}>Generating personalized feedback...</Text>
     </Animated.View>
   );
 }

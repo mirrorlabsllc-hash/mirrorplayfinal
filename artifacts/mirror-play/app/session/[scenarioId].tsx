@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   FlatList,
   Modal,
@@ -24,6 +24,11 @@ import Colors from "@/constants/colors";
 import { getApiUrl } from "@/lib/query-client";
 import { authHeaders } from "@/lib/supabase";
 import { loadScenarioById } from "@/lib/scenarios";
+import { loadScenarioForSession } from "@/lib/first-practice-flow";
+import EmotionMeter from "@/components/EmotionMeter";
+import ConversationPulseCard from "@/components/ConversationPulseCard";
+import { getSafetyScore, getTensionScore, getReceptivityScore, getToneBucket, getTrend } from "@/lib/emotion-ui";
+import { getPulseSummary, getCoachingHint } from "@/lib/emotion-copy";
 import type {
   ChatMessage,
   LiveMetaPreview,
@@ -31,12 +36,181 @@ import type {
   MetaDisabledReason,
   Scenario,
   TurnMeta,
+  BehaviorAnalysis,
 } from "@/lib/types";
 
 let msgCounter = 0;
 function uid(): string {
   msgCounter++;
   return `msg-${Date.now()}-${msgCounter}-${Math.random().toString(36).substr(2, 9)}`;
+}
+
+const CHAT_STREAM_TIMEOUT_MS = 5000;
+const CHAT_TIMEOUT_FALLBACK_MESSAGE = "Response timed out. Please try again.";
+
+const isString = (value: unknown): value is string => typeof value === "string";
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+function isBehaviorSignal(value: unknown): value is { category: string; score: number } {
+  return (
+    isRecord(value) &&
+    typeof value.category === "string" &&
+    typeof value.score === "number"
+  );
+}
+
+function isBehaviorMatch(
+  value: unknown,
+): value is { category: string; phrase: string; score: number; weight?: number; ruleLabel?: string; label?: string } {
+  return (
+    isRecord(value) &&
+    typeof value.category === "string" &&
+    typeof value.phrase === "string" &&
+    typeof value.score === "number"
+  );
+}
+
+function isBehaviorMatchLike(
+  value: unknown,
+): value is {
+  category: string;
+  phrase: string;
+  weight: number;
+  label?: string;
+} {
+  return (
+    isRecord(value) &&
+    typeof value.category === "string" &&
+    typeof value.phrase === "string" &&
+    typeof value.weight === "number"
+  );
+}
+
+function isRewriteSuggestion(value: unknown): value is {
+  behaviorCategory: string;
+  improved: string;
+  purpose: string;
+  originalSnippet?: string;
+} {
+  return (
+    isRecord(value) &&
+    typeof value.behaviorCategory === "string" &&
+    typeof value.improved === "string" &&
+    typeof value.purpose === "string"
+  );
+}
+
+function isAdaptiveReadiness(value: unknown): value is {
+  tendencyTowardBlame: number;
+  tendencyTowardShutdown: number;
+  tendencyTowardRespectfulRepair: number;
+  tendencyTowardOverExplaining: number;
+  tendencyTowardEscalationUnderPressure: number;
+} {
+  return (
+    isRecord(value) &&
+    typeof value.tendencyTowardBlame === "number" &&
+    typeof value.tendencyTowardShutdown === "number" &&
+    typeof value.tendencyTowardRespectfulRepair === "number" &&
+    typeof value.tendencyTowardOverExplaining === "number" &&
+    typeof value.tendencyTowardEscalationUnderPressure === "number"
+  );
+}
+
+function parseBehaviorAnalysis(value: unknown): BehaviorAnalysis | undefined {
+  if (!isRecord(value)) return undefined;
+
+  const rawTopPositive = Array.isArray(value.topPositive) ? value.topPositive : [];
+  const rawTopNegative = Array.isArray(value.topNegative) ? value.topNegative : [];
+
+  const topPositive = rawTopPositive.filter(isBehaviorSignal).slice(0, 4).map((entry) => ({
+    category: entry.category,
+    score: entry.score,
+  }));
+  const topNegative = rawTopNegative.filter(isBehaviorSignal).slice(0, 4).map((entry) => ({
+    category: entry.category,
+    score: entry.score,
+  }));
+  const rawMatches = Array.isArray(value.matches) ? value.matches : [];
+  const rawTriggers = Array.isArray(value.triggers) ? value.triggers : [];
+  const rawMatchedSignals = Array.isArray(value.matchedSignals)
+    ? value.matchedSignals
+    : [];
+  const rawPrimaryMatchedSignal = isRecord(value.primaryMatchedSignal)
+    ? value.primaryMatchedSignal
+    : undefined;
+  const rawSecondaryMatchedSignals = Array.isArray(value.secondaryMatchedSignals)
+    ? value.secondaryMatchedSignals
+    : [];
+  const matches = rawMatches.filter(isBehaviorMatchLike).slice(0, 8);
+  const triggers = rawTriggers.filter(isBehaviorMatchLike).slice(0, 8);
+  const matchedSignals = rawMatchedSignals.filter(isBehaviorMatch).slice(0, 8);
+  const secondaryMatchedSignals = rawSecondaryMatchedSignals
+    .filter(isBehaviorMatch)
+    .slice(0, 4);
+  const primaryMatchedSignal = isBehaviorMatch(rawPrimaryMatchedSignal)
+    ? rawPrimaryMatchedSignal
+    : undefined;
+  const rawRewriteSuggestions = Array.isArray(value.rewriteSuggestions)
+    ? value.rewriteSuggestions
+    : [];
+  const rewriteSuggestions = rawRewriteSuggestions
+    .filter(isRewriteSuggestion)
+    .slice(0, 4)
+    .map((entry) => ({
+      behaviorCategory: entry.behaviorCategory,
+      improved: entry.improved,
+      purpose: entry.purpose,
+      ...(entry.originalSnippet ? { originalSnippet: entry.originalSnippet } : {}),
+    }));
+  const legacyRewriteSuggestions = rawRewriteSuggestions
+    .filter((item): item is string => isString(item))
+    .slice(0, 4)
+    .map((text) => ({
+      behaviorCategory: "unknown",
+      improved: text,
+      purpose: "Rewrite suggestion",
+    }));
+
+  const parsedRewriteSuggestions =
+    rewriteSuggestions.length > 0 ? rewriteSuggestions : legacyRewriteSuggestions;
+  const coaching = Array.isArray(value.coaching)
+    ? value.coaching.filter((item): item is string => isString(item))
+    : [];
+  const adaptiveReadinessSignals = isAdaptiveReadiness(value.adaptiveReadinessSignals)
+    ? value.adaptiveReadinessSignals
+    : undefined;
+
+  return {
+    ...( "explanation" in value && isString((value as { explanation?: unknown }).explanation)
+      ? { explanation: (value as { explanation: string }).explanation }
+      : {}),
+    topPositive,
+    topNegative,
+    matches,
+    triggers,
+    matchedSignals,
+    primaryMatchedSignal,
+    secondaryMatchedSignals,
+    primaryIssue: isString(value.primaryIssue) ? value.primaryIssue : undefined,
+    secondaryIssues: Array.isArray(value.secondaryIssues)
+      ? value.secondaryIssues.filter((item): item is string => isString(item))
+      : [],
+    primaryBehavior: isString(value.primaryBehavior) ? value.primaryBehavior : undefined,
+    secondaryBehaviors: Array.isArray(value.secondaryBehaviors)
+      ? value.secondaryBehaviors.filter((item): item is string => isString(item))
+      : [],
+    secondaryDrivers: Array.isArray(value.secondaryDrivers)
+      ? value.secondaryDrivers.filter((item): item is string => isString(item))
+      : [],
+    coaching,
+    coachingHooks: Array.isArray(value.coachingHooks)
+      ? value.coachingHooks.filter((item): item is string => isString(item))
+      : [],
+    adaptiveReadinessSignals,
+    rewriteSuggestions: parsedRewriteSuggestions,
+  };
 }
 
 export default function SessionScreen() {
@@ -46,12 +220,13 @@ export default function SessionScreen() {
   }>();
   const insets = useSafeAreaInsets();
   const inputRef = useRef<TextInput>(null);
+  const resolvedScenarioId = Array.isArray(scenarioId) ? scenarioId[0] : scenarioId;
 
   const [scenario, setScenario] = useState<Scenario | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [isFirstPracticeScenario, setIsFirstPracticeScenario] = useState(false);
   const [inputText, setInputText] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
-  const [showTyping, setShowTyping] = useState(false);
   const [ending, setEnding] = useState(false);
   const [loadingFeedback, setLoadingFeedback] = useState(false);
   const [showMetaSheet, setShowMetaSheet] = useState(false);
@@ -66,6 +241,10 @@ export default function SessionScreen() {
   const [liveMetaLatencyMs, setLiveMetaLatencyMs] = useState<number | null>(null);
   const [metaTimeline, setMetaTimeline] = useState<TurnMeta[]>([]);
   const chatSessionIdRef = useRef<string | null>(null);
+  const chatAbortControllerRef = useRef<AbortController | null>(null);
+
+  // Derive typing indicator from message status instead of separate boolean
+  const showTyping = messages.some((m) => m.status === "typing");
 
   useEffect(() => {
     fetchScenario();
@@ -73,9 +252,25 @@ export default function SessionScreen() {
 
   async function fetchScenario() {
     try {
-      const found = await loadScenarioById(scenarioId);
+      const firstPractice = resolvedScenarioId ? await loadScenarioForSession(resolvedScenarioId) : null;
+      if (firstPractice?.scenario) {
+        setScenario(firstPractice.scenario);
+        setIsFirstPracticeScenario(firstPractice.isFirstPractice);
+        const openingMsg: ChatMessage = {
+          id: uid(),
+          role: "assistant",
+          content: firstPractice.scenario.openingMessage,
+        };
+        setMessages([openingMsg]);
+        return;
+      }
+
+      const found = resolvedScenarioId
+        ? await loadScenarioById(resolvedScenarioId)
+        : null;
       if (found) {
         setScenario(found);
+        setIsFirstPracticeScenario(false);
         const openingMsg: ChatMessage = {
           id: uid(),
           role: "assistant",
@@ -90,30 +285,52 @@ export default function SessionScreen() {
 
   async function handleSend() {
     const text = inputText.trim();
-    if (!text || isStreaming || !scenario) return;
+    if (!text || isStreaming || !scenario || !resolvedScenarioId) return;
 
     setInputText("");
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
     const currentMessages = [...messages];
-    const userMsg: ChatMessage = { id: uid(), role: "user", content: text };
+    const userMsg: ChatMessage = { id: uid(), role: "user", content: text, status: "sent" };
     const assistantId = uid();
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages((prev) => [...prev, userMsg, { id: assistantId, role: "assistant", content: "", status: "typing" }]);
     setIsStreaming(true);
-    setShowTyping(true);
     setLiveResponseType(null);
     setLiveMetaLatencyMs(null);
     setLiveMetaEnabled(null);
     setLiveMetaDisabledReason(null);
     setLiveMetaPreview(null);
+    let streamTimedOut = false;
+    let streamTimeout: ReturnType<typeof setTimeout> | null = null;
+
+    const clearStreamTimeout = () => {
+      if (streamTimeout) {
+        clearTimeout(streamTimeout);
+        streamTimeout = null;
+      }
+    };
 
     try {
+      if (chatAbortControllerRef.current) {
+        chatAbortControllerRef.current.abort();
+      }
+      const controller = new AbortController();
+      chatAbortControllerRef.current = controller;
+
       const baseUrl = getApiUrl();
+      const resetStreamTimeout = () => {
+        clearStreamTimeout();
+        streamTimeout = setTimeout(() => {
+          streamTimedOut = true;
+          controller.abort();
+        }, CHAT_STREAM_TIMEOUT_MS);
+      };
       const chatHistory = [
         ...currentMessages.map((m) => ({ role: m.role, content: m.content })),
         { role: "user", content: text },
       ];
 
+      resetStreamTimeout();
       const response = await fetch(`${baseUrl}api/mirror-play/chat`, {
         method: "POST",
         headers: {
@@ -121,13 +338,15 @@ export default function SessionScreen() {
           Accept: "text/event-stream",
           ...(await authHeaders()),
         },
+        signal: controller.signal,
         body: JSON.stringify({
-          scenarioId,
+          scenarioId: resolvedScenarioId,
           messages: chatHistory,
           sessionId: chatSessionIdRef.current,
         }),
       });
 
+      resetStreamTimeout();
       if (!response.ok) {
         let message = "Response failed";
         try {
@@ -152,6 +371,7 @@ export default function SessionScreen() {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
+        resetStreamTimeout();
 
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
@@ -209,6 +429,22 @@ export default function SessionScreen() {
                   responseType: metaBlock.responseType,
                 };
               }
+              const behaviorAnalysis = parseBehaviorAnalysis(metaBlock.behaviorAnalysis);
+              if (behaviorAnalysis) {
+                setLiveMetaPreview((current) => ({
+                  ...(current ?? {
+                    toneBand: "steady",
+                    topicCount: 0,
+                    scoreBucket: "steady",
+                    sampleInsight: "",
+                  }),
+                  behaviorAnalysis,
+                }));
+                currentTurnMeta = {
+                  ...(currentTurnMeta ?? { time: Date.now() }),
+                  behaviorAnalysis,
+                };
+              }
               if (typeof metaBlock.latencyMs === "number") {
                 setLiveMetaLatencyMs(metaBlock.latencyMs);
               }
@@ -226,7 +462,11 @@ export default function SessionScreen() {
             }
 
             if (parsed.metaPreview) {
-              setLiveMetaPreview(parsed.metaPreview as LiveMetaPreview);
+              const parsedPreview = parsed.metaPreview;
+              setLiveMetaPreview({
+                ...(parsedPreview as LiveMetaPreview),
+                behaviorAnalysis: parseBehaviorAnalysis((parsedPreview as LiveMetaPreview).behaviorAnalysis),
+              });
             }
 
             if (currentTurnMetaEnabled !== false && parsed.updatedState) {
@@ -260,47 +500,43 @@ export default function SessionScreen() {
               parsed.text ??
               "";
 
-            console.log("PARSED CHUNK:", parsed);
-            console.log("PARSED KEYS:", Object.keys(parsed || {}));
-            console.log("CHUNK CONTENT:", chunkContent);
-
             if (chunkContent) {
               fullContent += chunkContent;
               if (!assistantAdded) {
-                setShowTyping(false);
-                setMessages((prev) => [
-                  ...prev,
-                  { id: assistantId, role: "assistant", content: fullContent },
-                ]);
                 assistantAdded = true;
-              } else {
-                setMessages((prev) =>
-                  prev.map((msg) =>
-                    msg.id === assistantId
-                      ? { ...msg, content: fullContent }
-                      : msg,
-                  ),
-                );
               }
+              setMessages((prev) =>
+                prev.map((msg) =>
+                  msg.id === assistantId
+                    ? { ...msg, content: fullContent, status: undefined }
+                    : msg,
+                ),
+              );
             }
           } catch {}
         }
       }
 
-      // Stream ended — hide typing indicator in case no content chunks arrived
-      setShowTyping(false);
+      clearStreamTimeout();
 
-      // If stream finished but never sent any content, show a fallback message
       if (!assistantAdded) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: assistantId,
-            role: "assistant" as const,
-            content: "Sorry, I didn't get a response. Please try again.",
-          },
-        ]);
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === assistantId
+              ? { ...msg, content: "Sorry, I didn't get a response. Please try again.", status: "error" }
+              : msg,
+          ),
+        );
         assistantAdded = true;
+      } else {
+        // Mark the message as complete
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === assistantId
+              ? { ...msg, status: "complete" }
+              : msg,
+          ),
+        );
       }
 
       if (assistantAdded) {
@@ -340,30 +576,25 @@ export default function SessionScreen() {
         setMetaTimeline((prev) => [...prev, completedMeta as TurnMeta]);
       }
     } catch (error) {
-      setShowTyping(false);
+      const isTimeoutError =
+        streamTimedOut ||
+        (error instanceof Error && error.name === "AbortError");
       const errContent =
-        error instanceof Error && error.message
+        isTimeoutError
+          ? CHAT_TIMEOUT_FALLBACK_MESSAGE
+          : error instanceof Error && error.message
           ? error.message
           : "Sorry, something went wrong.";
-      setMessages((prev) => {
-        // If we already inserted the assistant bubble, replace its content
-        const hasPlaceholder = prev.some((m) => m.id === assistantId);
-        if (hasPlaceholder) {
-          return prev.map((m) =>
-            m.id === assistantId
-              ? { ...m, content: errContent }
-              : m,
-          );
-        }
-        // Otherwise append a new error message
-        return [
-          ...prev,
-          { id: assistantId, role: "assistant" as const, content: errContent },
-        ];
-      });
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantId
+            ? { ...m, content: errContent, status: isTimeoutError ? "timed_out" : "error" }
+            : m,
+        ),
+      );
     } finally {
+      clearStreamTimeout();
       setIsStreaming(false);
-      setShowTyping(false);
       inputRef.current?.focus();
     }
   }
@@ -389,7 +620,7 @@ export default function SessionScreen() {
       const res = await fetch(`${baseUrl}api/mirror-play/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-        body: JSON.stringify({ scenarioId, messages: chatMessages }),
+        body: JSON.stringify({ scenarioId: resolvedScenarioId, messages: chatMessages }),
       });
 
       if (!res.ok) throw new Error("Feedback failed");
@@ -398,17 +629,34 @@ export default function SessionScreen() {
       const saveRes = await fetch(`${baseUrl}api/mirror-play/sessions`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-        body: JSON.stringify({ scenarioId, messages: chatMessages, feedback, sessionId: chatSessionIdRef.current }),
+        body: JSON.stringify({
+          scenarioId: resolvedScenarioId,
+          messages: chatMessages,
+          feedback,
+          sessionId: chatSessionIdRef.current,
+        }),
       });
 
       const saved = await saveRes.json();
+
+      if (isFirstPracticeScenario) {
+        router.replace({
+          pathname: "/first-feedback",
+          params: {
+            scenarioId: resolvedScenarioId,
+            scenarioName: scenario.title,
+            feedbackJson: JSON.stringify(feedback),
+          },
+        });
+        return;
+      }
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.replace({
         pathname: "/feedback",
         params: {
           sessionId: saved.id,
-          scenarioId: scenarioId!,
+          scenarioId: resolvedScenarioId,
           scenarioName: scenario.title,
           feedbackJson: JSON.stringify(feedback),
           timelineJson: JSON.stringify(
@@ -442,16 +690,40 @@ export default function SessionScreen() {
     }
   }
 
-  const reversedMessages = [...messages].reverse().filter(
-    (msg) => msg.content?.trim() !== "..."
-  );
+  const reversedMessages = [...messages].reverse();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const canEnd = messages.filter((m) => m.role === "user").length >= 2;
   const isMetaUnlocked = liveMetaEnabled ?? true;
   const previewSource = formatMetaReason(liveMetaDisabledReason);
-  const toneBucket = getToneBucket(liveMetaPreview, liveState);
-  const clarityMetric = getClarityMetric(liveMetaPreview, liveState);
+  
+  const trust = liveState?.trust ?? 50;
+  const warmth = liveState?.warmth ?? 50;
+  const openness = liveState?.openness ?? 50;
+  const defensiveness = liveState?.defensiveness ?? 50;
+  const frustration = liveState?.frustration ?? 50;
+  const pressure = liveState?.pressure ?? 50;
+
+  const simulatedState = { trust, warmth, openness, defensiveness, frustration, pressure };
+  const safetyScore = getSafetyScore(simulatedState);
+  const tensionScore = getTensionScore(simulatedState);
+  const resistanceScore = defensiveness;
+  
+  const toneBucket = getToneBucket(simulatedState);
+  const pulseSummary = getPulseSummary(simulatedState);
+
+  // Extract previous state for trending (simplified assuming last item in timeline that has state is previous)
+  const previousState = metaTimeline.slice().reverse().find(t => t.state)?.state;
+  
+  const trustTrend = getTrend(trust, previousState?.trust);
+  const warmthTrend = getTrend(warmth, previousState?.warmth);
+  const opennessTrend = getTrend(openness, previousState?.openness);
+  const defensivenessTrend = getTrend(defensiveness, previousState?.defensiveness);
+  const frustrationTrend = getTrend(frustration, previousState?.frustration);
+  const pressureTrend = getTrend(pressure, previousState?.pressure);
+
+  const coachingHint = getCoachingHint(simulatedState, { trustTrend, warmthTrend });
+
   const latencyMetric = liveMetaLatencyMs == null ? "\u2014" : `${Math.round(liveMetaLatencyMs)}ms`;
   const hasPreview = Boolean(liveMetaPreview);
 
@@ -515,6 +787,9 @@ export default function SessionScreen() {
         behavior="padding"
         keyboardVerticalOffset={0}
       >
+        <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
+          {messages.length > 0 && <ConversationPulseCard toneBucket={toneBucket} summary={pulseSummary} hint={coachingHint} />}
+        </View>
         <FlatList
           data={reversedMessages}
           keyExtractor={(item) => item.id}
@@ -627,16 +902,16 @@ export default function SessionScreen() {
               >
                 <View style={styles.pillRow}>
                   <View style={styles.miniPill}>
-                    <Text style={styles.miniPillLabel}>Tone</Text>
-                    <Text style={styles.miniPillValue}>{toneBucket}</Text>
+                    <Text style={styles.miniPillLabel}>Safety</Text>
+                    <Text style={styles.miniPillValue}>{safetyScore}%</Text>
                   </View>
                   <View style={styles.miniPill}>
-                    <Text style={styles.miniPillLabel}>Clarity</Text>
-                    <Text style={styles.miniPillValue}>{clarityMetric}</Text>
+                    <Text style={styles.miniPillLabel}>Tension</Text>
+                    <Text style={styles.miniPillValue}>{tensionScore}</Text>
                   </View>
                   <View style={styles.miniPill}>
-                    <Text style={styles.miniPillLabel}>Latency</Text>
-                    <Text style={styles.miniPillValue}>{latencyMetric}</Text>
+                    <Text style={styles.miniPillLabel}>Resistance</Text>
+                    <Text style={styles.miniPillValue}>{resistanceScore}</Text>
                   </View>
                 </View>
               </Animated.View>
@@ -664,6 +939,14 @@ export default function SessionScreen() {
                         : "A calm tone and cleaner topic framing will build stronger outcomes."}
                     </Text>
                   </View>
+                  {liveMetaPreview?.behaviorAnalysis ? (
+                    <View style={styles.lockedPreviewBlurBadge}>
+                      <Text style={styles.lockedPreviewSampleLabel}>Behavior signals:</Text>
+                      <Text style={styles.lockedPreviewInsight}>
+                        {formatBehaviorAnalysisBrief(liveMetaPreview.behaviorAnalysis)}
+                      </Text>
+                    </View>
+                  ) : null}
                   <AnimatedPressable
                     onPress={() => {
                       Haptics.selectionAsync();
@@ -682,22 +965,12 @@ export default function SessionScreen() {
                   {liveState ? (
                     <View style={styles.glassCard}>
                       <Text style={styles.metaCardTitle}>Agent state snapshot</Text>
-                      {Object.entries(liveState).map(([key, value]) => (
-                        <View key={key} style={styles.metaRow}>
-                          <View style={styles.metaRowHeader}>
-                            <Text style={styles.metaKey}>{key}</Text>
-                            <Text style={styles.metaValue}>{Math.round(Number(value))}</Text>
-                          </View>
-                          <View style={styles.metaBarTrack}>
-                            <View
-                              style={[
-                                styles.metaBarFill,
-                                { width: `${Math.max(0, Math.min(100, Number(value)))}%` },
-                              ]}
-                            />
-                          </View>
-                        </View>
-                      ))}
+                      <EmotionMeter label="Trust" value={trust} trend={trustTrend} />
+                      <EmotionMeter label="Warmth" value={warmth} trend={warmthTrend} />
+                      <EmotionMeter label="Openness" value={openness} trend={opennessTrend} />
+                      <EmotionMeter label="Defensiveness" value={defensiveness} trend={defensivenessTrend} />
+                      <EmotionMeter label="Frustration" value={frustration} trend={frustrationTrend} />
+                      <EmotionMeter label="Pressure" value={pressure} trend={pressureTrend} />
                     </View>
                   ) : (
                     <View style={styles.metaEmptyCard}>
@@ -714,6 +987,17 @@ export default function SessionScreen() {
                             <Text style={styles.topicChipText}>{formatTopic(topic)}</Text>
                           </View>
                         ))}
+                      </View>
+                    </View>
+                  ) : null}
+
+                  {liveMetaPreview?.behaviorAnalysis ? (
+                    <View style={styles.glassCard}>
+                      <Text style={styles.metaCardTitle}>Behavior signals</Text>
+                      <View style={styles.behaviorSignalWrap}>
+                        <Text style={styles.behaviorSignalText}>
+                          {formatBehaviorAnalysisBrief(liveMetaPreview.behaviorAnalysis)}
+                        </Text>
                       </View>
                     </View>
                   ) : null}
@@ -744,6 +1028,11 @@ export default function SessionScreen() {
                                 Full metrics are available with live meta enabled.
                               </Text>
                             )}
+                            {item.metaPreview?.behaviorAnalysis ? (
+                              <Text style={styles.timelineBehaviorText}>
+                                {formatBehaviorAnalysisBrief(item.metaPreview.behaviorAnalysis)}
+                              </Text>
+                            ) : null}
                             <Text style={styles.timelineTime}>
                               {new Date(item.time).toLocaleTimeString([], {
                                 hour: "2-digit",
@@ -763,6 +1052,11 @@ export default function SessionScreen() {
                               minute: "2-digit",
                             })}
                           </Text>
+                          {item.behaviorAnalysis ? (
+                            <Text style={styles.timelineBehaviorText}>
+                              {formatBehaviorAnalysisBrief(item.behaviorAnalysis)}
+                            </Text>
+                          ) : null}
                         </View>
                       );
                     })}
@@ -801,34 +1095,89 @@ function formatMetaReason(reason: MetaDisabledReason): string {
   return "Unlock live meta for richer conversation feedback.";
 }
 
-function getToneBucket(preview: LiveMetaPreview | null, state: Partial<ConversationStateSnapshot> | null): string {
-  if (preview?.scoreBucket) {
-    return preview.scoreBucket;
-  }
-  if (state?.trust != null && state?.frustration != null) {
-    if (state.frustration >= 80) return "volatile";
-    if (state.frustration >= 55) return "tense";
-    if (state.trust >= 65) return "steady";
-    return "calm";
-  }
-  return "steady";
+function formatBehaviorCategory(value: string): string {
+  return value
+    .split("_")
+    .map((chunk) => `${chunk[0]?.toUpperCase() ?? ""}${chunk.slice(1)}`)
+    .join(" ");
 }
 
-function getClarityMetric(
-  preview: LiveMetaPreview | null,
-  state: Partial<ConversationStateSnapshot> | null,
+function formatBehaviorAnalysisBrief(analysis?: BehaviorAnalysis): string {
+  if (!analysis) return "";
+
+  const lines: string[] = [];
+  const primaryLabel = analysis.primaryIssue ?? analysis.primaryBehavior;
+  const primary = primaryLabel
+    ? `Primary issue: ${formatBehaviorCategory(analysis.primaryIssue ?? analysis.primaryBehavior ?? "mixed signals")}`
+    : "Primary issue: mixed signals";
+  lines.push(primary);
+
+  const secondary = analysis.secondaryIssues?.length
+    ? analysis.secondaryIssues
+    : analysis.secondaryBehaviors;
+
+  const secondaryLabel = secondary
+    .slice(0, 2)
+    .map(formatBehaviorCategory);
+  if (secondaryLabel.length > 0) {
+    lines.push(`Also detected: ${secondaryLabel.join(", ")}`);
+  }
+
+  if (analysis.explanation) {
+    lines.push(analysis.explanation);
+  }
+
+  if (analysis.primaryMatchedSignal?.phrase) {
+    lines.push(
+      `Primary phrase: "${analysis.primaryMatchedSignal.phrase}" (${formatBehaviorCategory(
+        analysis.primaryMatchedSignal.category,
+      )})`,
+    );
+  } else if (analysis.triggers && analysis.triggers.length > 0) {
+    const topTrigger = analysis.triggers
+      .map((trigger) => trigger.phrase)
+      .find((phrase) => phrase.length > 0);
+    if (topTrigger) {
+      lines.push(`Primary phrase: "${topTrigger}"`);
+    }
+  }
+
+  if (analysis.triggers && analysis.triggers.length > 0) {
+    const triggerPhrases = analysis.triggers
+      .filter((trigger) => trigger.phrase.trim().length > 0)
+      .map((trigger) => `"${trigger.phrase}"`)
+      .slice(0, 3)
+      .join(", ");
+    if (triggerPhrases.length > 0) {
+      lines.push(`Triggered phrases: ${triggerPhrases}`);
+    }
+  }
+
+  if (analysis.rewriteSuggestions && analysis.rewriteSuggestions.length > 0) {
+    const firstSuggestion = analysis.rewriteSuggestions[0];
+    const replacement = firstSuggestion.improved
+      ? `${firstSuggestion.behaviorCategory}: ${firstSuggestion.improved}`
+      : `${firstSuggestion.behaviorCategory}`;
+    lines.push(`Try instead: ${replacement}`);
+  }
+
+  if ((analysis.coaching?.length ?? 0) > 0) {
+    lines.push(`Coaching: ${analysis.coaching!.slice(0, 2).join(" • ")}`);
+  } else if (analysis.coachingHooks.length > 0) {
+    lines.push(`Coaching: ${analysis.coachingHooks.slice(0, 2).join(" • ")}`);
+  }
+
+  return lines.join("\n");
+}
+
+function formatBehaviorSignalList(
+  signals: Array<{ category: string; score: number }>,
+  limit = 3,
 ): string {
-  if (preview?.scoreBucket) {
-    if (preview.scoreBucket === "calm") return "A+";
-    if (preview.scoreBucket === "steady") return "A";
-    if (preview.scoreBucket === "tense") return "B";
-    return "C";
-  }
-  if (state?.trust != null && state?.respect != null) {
-    const score = Math.round((state.trust + state.respect) / 2);
-    return `${Math.max(60, Math.min(100, score))}%`;
-  }
-  return "\u2014";
+  return signals
+    .slice(0, limit)
+    .map((signal) => `${formatBehaviorCategory(signal.category)} (${signal.score.toFixed(1)})`)
+    .join(", ");
 }
 
 const styles = StyleSheet.create({
@@ -1223,6 +1572,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.palette.textPrimary,
   },
+  behaviorSignalWrap: {
+    gap: 8,
+  },
+  behaviorSignalText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 12,
+    color: Colors.palette.textSecondary,
+    lineHeight: 18,
+  },
   timelineRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -1255,6 +1613,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.palette.textSecondary,
     lineHeight: 18,
+  },
+  timelineBehaviorText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 12,
+    color: Colors.palette.textSecondary,
+    lineHeight: 18,
+    marginTop: 6,
   },
   endModalHandle: {
     width: 36,

@@ -1,6 +1,5 @@
 
 packages:
-  - apps/web/vite-project
   - artifacts/*
   - lib/*
   - lib/integrations/*

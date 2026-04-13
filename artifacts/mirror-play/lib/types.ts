@@ -13,20 +13,69 @@ export interface Scenario {
   openingMessage: string;
 }
 
+export type ChatMessageStatus = "pending" | "sent" | "typing" | "complete" | "error" | "timed_out";
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  status?: ChatMessageStatus;
 }
 
 export interface ConversationStateSnapshot {
-  trust: number;
-  defensiveness: number;
-  openness: number;
   frustration: number;
-  respect: number;
-  patience: number;
-  relationshipTrend: number;
+  defensiveness: number;
+  warmth: number;
+  trust: number;
+  openness: number;
+  pressure: number;
+}
+
+export interface BehaviorSignalPreview {
+  category: string;
+  score: number;
+}
+
+export interface BehaviorRewriteSuggestion {
+  behaviorCategory: string;
+  improved: string;
+  purpose: string;
+  originalSnippet?: string;
+}
+
+export interface MatchedSignalPreview {
+  category: string;
+  phrase: string;
+  score: number;
+  ruleLabel?: string;
+  weight?: number;
+  label?: string;
+}
+
+export interface BehaviorAnalysis {
+  topPositive: BehaviorSignalPreview[];
+  topNegative: BehaviorSignalPreview[];
+  primaryIssue?: string;
+  secondaryIssues?: string[];
+  matchedSignals?: MatchedSignalPreview[];
+  primaryMatchedSignal?: MatchedSignalPreview;
+  secondaryMatchedSignals?: MatchedSignalPreview[];
+  matches?: Array<{ category: string; phrase: string; weight: number; label?: string }>;
+  triggers?: Array<{ category: string; phrase: string; weight: number; label?: string }>;
+  explanation?: string;
+  primaryBehavior?: string;
+  secondaryBehaviors: string[];
+  secondaryDrivers: string[];
+  coaching?: string[];
+  adaptiveReadinessSignals?: {
+    tendencyTowardBlame: number;
+    tendencyTowardShutdown: number;
+    tendencyTowardRespectfulRepair: number;
+    tendencyTowardOverExplaining: number;
+    tendencyTowardEscalationUnderPressure: number;
+  };
+  rewriteSuggestions?: BehaviorRewriteSuggestion[];
+  coachingHooks: string[];
 }
 
 export interface TurnMeta {
@@ -34,6 +83,7 @@ export interface TurnMeta {
   time: number;
   state?: Partial<ConversationStateSnapshot>;
   topics?: unknown[];
+  behaviorAnalysis?: BehaviorAnalysis;
   metaEnabled?: boolean;
   metaDisabledReason?: MetaDisabledReason;
   metaPreview?: LiveMetaPreview | null;
@@ -48,6 +98,7 @@ export interface LiveMetaPreview {
   trustHint?: number;
   topicSample?: unknown[];
   stateTrend?: number;
+  behaviorAnalysis?: BehaviorAnalysis;
 }
 
 export interface ScoreBreakdown {
@@ -97,6 +148,18 @@ export interface Session {
   messages: { role: "user" | "assistant"; content: string }[];
   feedback: FeedbackResponse;
   createdAt: string;
+}
+
+/** Lightweight shape returned by GET /mirror-play/sessions (list endpoint). */
+export interface SessionSummary {
+  id: string;
+  scenarioId: string;
+  scenario_name: string;
+  status: string;
+  last_meta: Record<string, unknown> | null;
+  created_at: string;
+  completed_at: string | null;
+  last_message_preview: string;
 }
 
 export interface UserStats {

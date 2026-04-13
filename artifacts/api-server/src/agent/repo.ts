@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, or } from "drizzle-orm";
 import {
   db,
   mirrorPlaySessions,
@@ -10,31 +10,222 @@ import {
   type JsonArray,
   type JsonObject,
 } from "@workspace/db";
+import { onboardingData } from "@workspace/db/schema";
 import { FALLBACK_SCENARIOS } from "./scenarioFallback";
 
-let cachedScenarios: { data: ScenarioRecord[]; fetchedAt: number } | null = null;
+type ScenarioCache = { data: ScenarioRecord[]; fetchedAt: number };
+let cachedScenarios: ScenarioCache | null = null;
+const cachedScenariosByUser = new Map<string, ScenarioCache>();
 const SCENARIO_CACHE_TTL_MS = 60_000;
 
-export async function getScenarios(): Promise<ScenarioRecord[]> {
+function buildScenarioCacheKey(userId?: string): string {
+  return userId ? `user:${userId}` : "builtin";
+}
+
+function readScenarioCache(cacheKey: string): ScenarioCache | null {
   const now = Date.now();
-  if (cachedScenarios && now - cachedScenarios.fetchedAt < SCENARIO_CACHE_TTL_MS) {
-    return cachedScenarios.data;
+
+  if (cacheKey === "builtin") {
+    if (cachedScenarios && now - cachedScenarios.fetchedAt < SCENARIO_CACHE_TTL_MS) {
+      return cachedScenarios;
+    }
+    return null;
   }
+
+  const userCache = cachedScenariosByUser.get(cacheKey);
+  if (userCache && now - userCache.fetchedAt < SCENARIO_CACHE_TTL_MS) {
+    return userCache;
+  }
+
+  return null;
+}
+
+function writeScenarioCache(cacheKey: string, data: ScenarioRecord[]): void {
+  const now = Date.now();
+
+  if (cacheKey === "builtin") {
+    cachedScenarios = { data, fetchedAt: now };
+    return;
+  }
+
+  cachedScenariosByUser.set(cacheKey, { data, fetchedAt: now });
+}
+
+function clearScenarioCache(userId?: string): void {
+  if (userId) {
+    cachedScenariosByUser.delete(`user:${userId}`);
+    return;
+  }
+
+  cachedScenarios = null;
+}
+
+type CustomScenarioInput = {
+  title: string;
+  description?: string;
+  persona?: string;
+  category: string;
+  difficulty: string;
+};
+
+function toSlug(value: string): string {
+  const base = value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+
+  return base.length > 0 ? base : "custom-scenario";
+}
+
+function normalizeOptionalText(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed?.length ? trimmed : undefined;
+}
+
+function normalizeDifficulty(value: string): "easy" | "medium" | "hard" {
+  if (value === "easy" || value === "hard") return value;
+  return "medium";
+}
+
+async function getNextScenarioSortOrder(): Promise<number> {
+  const rows = await db
+    .select({ sortOrder: scenarios.sortOrder })
+    .from(scenarios)
+    .orderBy(desc(scenarios.sortOrder))
+    .limit(1);
+
+  return (rows[0]?.sortOrder ?? 0) + 1;
+}
+
+function buildCustomOpeningMessage(input: CustomScenarioInput, description: string): string {
+  if (description) {
+    return `Let's talk about this situation: ${description.slice(0, 120)}.`;
+  }
+
+  return `Hi, I wanted to discuss this with you. Can we talk this through?`;
+}
+
+function buildCustomScenarioPrompt(input: CustomScenarioInput, description: string): string {
+  const topic = input.title;
+  const context = description || "a situation you care about";
+  return `The user is practicing a conversation about ${topic}. ` +
+    `The context is: ${context}. ` +
+    `You are expected to stay in character as a real person responding under pressure. ` +
+    `If the user is respectful and clear, you may soften. ` +
+    `If they press too hard or become dismissive, you may become more defensive. ` +
+    `Keep the exchange concrete and emotionally grounded.`;
+}
+
+function buildCustomPersonaPrompt(input: CustomScenarioInput): string {
+  return input.persona?.trim()
+    ? `You are ${input.persona.trim()}. Respond with a realistic tone for this person.`
+    : "You are a real person in this conversation. Be realistic, human, and emotionally responsive.";
+}
+
+export async function getScenarios(userId?: string): Promise<ScenarioRecord[]> {
+  const cacheKey = buildScenarioCacheKey(userId);
+  const cached = readScenarioCache(cacheKey);
+  if (cached) {
+    return cached.data;
+  }
+
+  const now = Date.now();
+  const baseWhere = userId === undefined
+    ? eq(scenarios.isCustom, false)
+    : or(
+        eq(scenarios.isCustom, false),
+        and(eq(scenarios.isCustom, true), eq(scenarios.createdBy, userId)),
+      );
+
   try {
-    const rows = await db.select().from(scenarios).orderBy(scenarios.sortOrder);
+    const rows = await db
+      .select()
+      .from(scenarios)
+      .where(baseWhere)
+      .orderBy(scenarios.sortOrder);
+
     if (rows.length > 0) {
-      cachedScenarios = { data: rows, fetchedAt: now };
+      writeScenarioCache(cacheKey, rows);
       return rows;
     }
   } catch (error) {
     console.warn("Failed to load scenarios from DB, using fallback", error);
   }
-  cachedScenarios = { data: FALLBACK_SCENARIOS, fetchedAt: now };
+
+  writeScenarioCache(cacheKey, FALLBACK_SCENARIOS);
   return FALLBACK_SCENARIOS;
 }
 
-export async function getScenarioBySlug(slug: string): Promise<ScenarioRecord | null> {
-  const list = await getScenarios();
+export async function getBuiltinScenarios(): Promise<ScenarioRecord[]> {
+  return getScenarios();
+}
+
+export async function createCustomScenario(
+  userId: string,
+  input: CustomScenarioInput,
+): Promise<ScenarioRecord> {
+  const title = input.title.trim();
+  const description = normalizeOptionalText(input.description) ??
+    `A custom practice scenario about: ${title}.`;
+  const persona = normalizeOptionalText(input.persona) ??
+    "a person with a direct communication style";
+  const difficulty = normalizeDifficulty(input.difficulty);
+  const category = input.category && input.category.trim().length > 0
+    ? input.category.trim()
+    : "Custom";
+
+  const slug = `custom-${toSlug(title)}-${Date.now()}`;
+  const sortOrder = await getNextScenarioSortOrder();
+
+  const [row] = await db
+    .insert(scenarios)
+    .values({
+      slug,
+      title,
+      category,
+      difficulty,
+      description,
+      persona,
+      openingMessage: buildCustomOpeningMessage(input, description),
+      scenarioPrompt: buildCustomScenarioPrompt(input, description),
+      personaPrompt: buildCustomPersonaPrompt(input),
+      createdBy: userId,
+      isCustom: true,
+      sortOrder,
+      createdAt: new Date(),
+    })
+    .returning();
+
+  clearScenarioCache(userId);
+  clearScenarioCache();
+  return row;
+}
+
+export async function getScenarioBySlug(
+  slug: string,
+  userId?: string,
+): Promise<ScenarioRecord | null> {
+  try {
+    const rows = await db
+      .select()
+      .from(scenarios)
+      .where(
+        userId === undefined
+          ? and(eq(scenarios.slug, slug), eq(scenarios.isCustom, false))
+          : and(
+              eq(scenarios.slug, slug),
+              or(eq(scenarios.isCustom, false), and(eq(scenarios.isCustom, true), eq(scenarios.createdBy, userId))),
+            ),
+      )
+      .limit(1);
+    if (rows.length > 0) return rows[0];
+  } catch (error) {
+    console.warn("Failed to load scenario by slug, using fallback", error);
+  }
+
+  const list = await getScenarios(userId);
   return list.find((s) => s.slug === slug) ?? null;
 }
 
@@ -245,4 +436,21 @@ export function buildLastMessagePreview(history: JsonArray): string | null {
     return typeof content === "string" ? content.slice(0, 200) : null;
   }
   return null;
+}
+
+export async function upsertOnboardingData(userId: string, data: JsonObject): Promise<void> {
+  await db
+    .insert(onboardingData)
+    .values({
+      userId,
+      data,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: onboardingData.userId,
+      set: {
+        data,
+        updatedAt: new Date(),
+      },
+    });
 }

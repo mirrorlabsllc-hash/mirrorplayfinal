@@ -105,7 +105,7 @@ export function InsightCardCompact({
 }) {
   return (
     <Animated.View entering={FadeInDown.delay(delay).duration(350).springify().damping(16)}>
-      <AnimatedPressable onPress={onPress} scaleDown={0.97} haptic>
+      <AnimatedPressable onPress={onPress!} scaleDown={0.97} haptic>
         <LinearGradient
           colors={[Colors.palette.indigo + "18", Colors.palette.glassSurface]}
           start={{ x: 0, y: 0 }}
@@ -174,6 +174,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     borderColor: Colors.palette.glassBorderStrong,
+    backgroundColor: Colors.palette.glassSurface,
     padding: 18,
     gap: 10,
     marginBottom: 14,

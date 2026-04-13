@@ -1,11 +1,27 @@
 {
   "typescript.tsdk": "./node_modules/typescript/lib",
-    "github.copilot.chat.languageContext.fix.typescript.enabled": true,
-    "github.copilot.chat.languageContext.inline.typescript.enabled": true,
-    "github.copilot.chat.languageContext.typescript.includeDocumentation": true,
-    "github.copilot.chat.languageContext.typescript.enabled": true,
-    "typescript.enablePromptUseWorkspaceTsdk": true,
-    "editor.dropIntoEditor.preferences": [
-
-    ]
+  "github.copilot.chat.languageContext.fix.typescript.enabled": true,
+  "github.copilot.chat.languageContext.inline.typescript.enabled": true,
+  "github.copilot.chat.languageContext.typescript.includeDocumentation": true,
+  "github.copilot.chat.languageContext.typescript.enabled": true,
+  "typescript.enablePromptUseWorkspaceTsdk": true,
+  "editor.dropIntoEditor.preferences": [],
+  "totalTypeScript.hiddenTips": [
+    "typing-function-parameters",
+    "variable-type-annotation",
+    "function-return-type",
+    "type-alias-declaration",
+    "literal-type",
+    "union-type",
+    "null-keyword",
+    "ts-object-type",
+    "basic-types",
+    "type-predicate",
+    "array-type",
+    "interface-declaration",
+    "optional-object-property",
+    "passing-generics-to-types",
+    "typeof",
+    "undefined-keyword"
+  ]
 }

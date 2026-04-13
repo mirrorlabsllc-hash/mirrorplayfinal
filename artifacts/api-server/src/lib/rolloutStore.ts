@@ -46,7 +46,8 @@ async function getPool(): Promise<RolloutPool | null> {
   if (!process.env.DATABASE_URL) return null;
 
   if (!poolPromise) {
-    poolPromise = import("pg").then(({ Pool }) => {
+    // @ts-expect-error pg is an optional peer dependency
+    poolPromise = import("pg").then(({ Pool }: { Pool: new (opts: { connectionString: string | undefined }) => RolloutPool }) => {
       return new Pool({ connectionString: process.env.DATABASE_URL }) as RolloutPool;
     }).catch((error) => {
       console.warn("[rollout-store] Failed to initialize database pool:", error);

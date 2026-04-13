@@ -17,7 +17,6 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import MobileAuroraBackdrop from "@/components/MobileAuroraBackdrop";
 import Colors from "@/constants/colors";
-import { ensureSession } from "@/lib/supabase";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -34,7 +33,15 @@ function RootLayoutNav() {
       }}
     >
       <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
+      <Stack.Screen name="create-scenario" options={{ animation: "fade_from_bottom" }} />
+      <Stack.Screen name="first-feedback" options={{ animation: "fade_from_bottom" }} />
       <Stack.Screen name="index" options={{ animation: "fade" }} />
+      <Stack.Screen name="home" options={{ animation: "fade" }} />
+      <Stack.Screen name="scenario-select" options={{ animation: "fade" }} />
+      <Stack.Screen
+        name="session/start"
+        options={{ animation: "slide_from_right" }}
+      />
       <Stack.Screen
         name="session/[scenarioId]"
         options={{ animation: "slide_from_right" }}
@@ -44,7 +51,23 @@ function RootLayoutNav() {
         options={{ animation: "fade_from_bottom" }}
       />
       <Stack.Screen
-        name="community"
+        name="community/index"
+        options={{ animation: "fade_from_bottom" }}
+      />
+      <Stack.Screen
+        name="community/thread/[id]"
+        options={{ animation: "slide_from_right" }}
+      />
+      <Stack.Screen
+        name="community/create"
+        options={{ animation: "slide_from_right" }}
+      />
+      <Stack.Screen
+        name="community/rooms"
+        options={{ animation: "slide_from_right" }}
+      />
+      <Stack.Screen
+        name="premium/community"
         options={{ animation: "fade_from_bottom" }}
       />
       <Stack.Screen
@@ -67,6 +90,18 @@ function RootLayoutNav() {
         name="paywall"
         options={{ animation: "fade_from_bottom", presentation: "modal" }}
       />
+      <Stack.Screen
+        name="community-pulse"
+        options={{ animation: "slide_from_right" }}
+      />
+      <Stack.Screen
+        name="settings"
+        options={{ animation: "slide_from_right" }}
+      />
+      <Stack.Screen
+        name="legal"
+        options={{ animation: "slide_from_right" }}
+      />
     </Stack>
   );
 }
@@ -84,10 +119,6 @@ export default function RootLayout() {
       SplashScreen.hideAsync();
     }
   }, [fontsLoaded, fontError]);
-
-  useEffect(() => {
-    ensureSession();
-  }, []);
 
   if (!fontsLoaded && !fontError) return null;
 

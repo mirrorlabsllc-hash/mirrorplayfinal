@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
-import { getApiUrl } from "./query-client";
+import { trackAnalyticsEvent } from "./analytics";
 
 type EnvLike = Record<string, string | undefined>;
 
@@ -50,20 +50,21 @@ export const hasSupabaseConfig = Boolean(
 );
 
 export const supabase = hasSupabaseConfig
-  ? createClient(supabaseUrl!, supabaseAnonKey!)
+  ? createClient(supabaseUrl!, supabaseAnonKey!, {
+      auth: {
+        storage: AsyncStorage,
+        autoRefreshToken: true,
+        persistSession: true,
+        detectSessionInUrl: false,
+      },
+    })
   : null;
 
 let ensureSessionPromise: Promise<void> | null = null;
 
-const DEVICE_CRED_KEY = "mirror-play-device-cred";
-
-function generateDeviceId(): string {
-  return Math.random().toString(36).slice(2) + Date.now().toString(36);
-}
-
 /**
- * Silently ensure a Supabase session exists.
- * Tries anonymous sign-in first, then falls back to server-created device user.
+ * Ensure any already-persisted Supabase session is loaded.
+ * Does NOT create anonymous/device sessions.
  */
 export function ensureSession(): Promise<void> {
   if (!supabase) return Promise.resolve();
@@ -71,51 +72,12 @@ export function ensureSession(): Promise<void> {
 
   ensureSessionPromise = (async () => {
     const { data } = await supabase.auth.getSession();
-    if (data.session) return; // already signed in
-
-    // Try anonymous sign-in first
-    const { error: anonError } = await supabase.auth.signInAnonymously();
-    if (!anonError) return;
-
-    // Fallback: device-scoped user via server
-    const stored = await AsyncStorage.getItem(DEVICE_CRED_KEY);
-    if (stored) {
-      const cred = JSON.parse(stored) as { email: string; password: string };
-      const { error } = await supabase.auth.signInWithPassword(cred);
-      if (!error) return;
-    }
-
-    // Request new device credentials from server
-    const deviceId = stored
-      ? (JSON.parse(stored) as { email: string }).email.replace("device-", "").replace("@mirrorplay.app", "")
-      : generateDeviceId();
-
-    try {
-      const baseUrl = getApiUrl();
-      const res = await fetch(`${baseUrl}api/auth/device`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ deviceId }),
+    if (data.session) {
+      await trackAnalyticsEvent("user_authenticated", {
+        method: "session",
+        userId: data.session.user.id,
       });
-      const raw = await res.text();
-      if (!res.ok) {
-        throw new Error(`Device auth failed (${res.status}) from ${baseUrl}api/auth/device: ${raw.slice(0, 180)}`);
-      }
-
-      let cred: { email: string; password: string };
-      try {
-        cred = JSON.parse(raw) as { email: string; password: string };
-      } catch {
-        throw new Error(`Device auth returned non-JSON from ${baseUrl}api/auth/device: ${raw.slice(0, 180)}`);
-      }
-
-      const { error } = await supabase.auth.signInWithPassword(cred);
-      if (error) throw new Error(`Sign-in failed: ${error.message}`);
-
-      await AsyncStorage.setItem(DEVICE_CRED_KEY, JSON.stringify(cred));
-    } catch (err) {
-      console.error("Device auth failed:", err);
-      ensureSessionPromise = null;
+      return;
     }
   })();
 
@@ -125,7 +87,6 @@ export function ensureSession(): Promise<void> {
 /** Return the current user's access token, or null if not signed in. */
 export async function getAccessToken(): Promise<string | null> {
   if (!supabase) return null;
-  await ensureSession();
   const { data } = await supabase.auth.getSession();
   return data.session?.access_token ?? null;
 }
